@@ -18,6 +18,11 @@
     "date": {
         "includeTime": { "kind": "boolean", "default": false }
     },
+    "formula": {
+        "expression": { "kind": "string", "default": "" },
+        "returns": { "kind": "choice", "choices": ["number", "text", "boolean", "date"], "default": "number" },
+        "decimals": { "kind": "integer", "min": 0, "max": 10, "default": 2 }
+    },
     "time": {
         "seconds": { "kind": "boolean", "default": false }
     },

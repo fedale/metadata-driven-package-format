@@ -27,7 +27,11 @@ name: see [Format v2](#format-v2).
 | `Versions\ItemStates`, `Versions\VersionCheck` | A package's items (each object, field, view, form, workflow, translation) in a form that compares equal when they mean the same, and whether a version's number fits what it changed against an earlier version: a patch changes labels, layouts, forms, translations and a workflow's description; a minor adds and changes settings and a workflow's definition; removals, renames (a workflow's too: it is called by its name) and migration steps need a major |
 
 The schemas live in `src/Resources/schema/v2/`, the field types in
-`src/Resources/field-types.v1.json`.
+`src/Resources/field-types.v1.json`. Since 2.8 a field may be a `formula`: its `expression` (a text in
+metadata-driven's formula language, `{price} * {quantity}`), the type it `returns` (`number`,
+`text`, `boolean`, `date`) and the `decimals` of a number. The format checks the settings' shape;
+metadata-driven checks the formula against the object's fields when the package is installed, and
+a package's seeds hold no value for it (it is computed).
 
 ### Problems in another language
 
