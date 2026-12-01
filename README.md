@@ -31,7 +31,11 @@ The schemas live in `src/Resources/schema/v2/`, the field types in
 metadata-driven's formula language, `{price} * {quantity}`), the type it `returns` (`number`,
 `text`, `boolean`, `date`) and the `decimals` of a number. The format checks the settings' shape;
 metadata-driven checks the formula against the object's fields when the package is installed, and
-a package's seeds hold no value for it (it is computed).
+a package's seeds hold no value for it (it is computed). Since 2.9 a field may be a `rollup`, computed from the related
+records: its `source` (`<object>.<relation field>` pointing at its object, or a many-to-many field
+of its own), its `function` (`count`, `sum`, `avg`, `min`, `max`), the `field` it reads, its
+conditions (`where`, one a line: `status = open`), the type it `returns` (`number`, `date`) and the
+`decimals` of a number; checked against the metadata by metadata-driven, like a formula.
 
 ### Problems in another language
 
