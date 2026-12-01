@@ -18,6 +18,14 @@
     "date": {
         "includeTime": { "kind": "boolean", "default": false }
     },
+    "rollup": {
+        "source": { "kind": "string", "default": "" },
+        "function": { "kind": "choice", "choices": ["count", "sum", "avg", "min", "max"], "default": "count" },
+        "field": { "kind": "string", "nullable": true, "default": null },
+        "where": { "kind": "strings", "default": [] },
+        "returns": { "kind": "choice", "choices": ["number", "date"], "default": "number" },
+        "decimals": { "kind": "integer", "min": 0, "max": 10, "default": 2 }
+    },
     "formula": {
         "expression": { "kind": "string", "default": "" },
         "returns": { "kind": "choice", "choices": ["number", "text", "boolean", "date"], "default": "number" },
