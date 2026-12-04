@@ -1,7 +1,7 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "urn:metadata-driven:schema:v2:role",
-    "title": "The spec of a Role document: a role the package ships, its rights on records and workflows, its objects, workflows and child roles as ids",
+    "title": "The spec of a Role document: a role the package ships, its rights on records, restricted fields and workflows, its objects, workflows and child roles as ids",
     "description": "A package's role gives rights on data and workflows only: never the administration of a workspace (its model, members, roles, settings), which an admin adds by hand",
     "type": "object",
     "additionalProperties": false,
@@ -24,6 +24,24 @@
                         "minItems": 1,
                         "uniqueItems": true,
                         "items": { "enum": ["read", "create", "update", "delete"] }
+                    }
+                }
+            }
+        },
+        "fields": {
+            "type": "array",
+            "description": "The restricted fields the role may read or write beyond its records' rights, of the package or of one it requires. Since 2.11",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["field", "actions"],
+                "properties": {
+                    "field": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+                    "actions": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": { "enum": ["read", "write"] }
                     }
                 }
             }

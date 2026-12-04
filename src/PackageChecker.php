@@ -363,6 +363,12 @@ final class PackageChecker
                     $problems[] = new Problem($object->path, $at.'.settings.'.$reference->setting, $message);
                 }
             }
+            if ('write' === ($field['restricted'] ?? null) && $this->fieldTypes->isComputed($type)) {
+                $problems[] = new Problem($object->path, $at.'.restricted', new Text('restricted_computed', 'The field is computed, nobody writes it: restrict it for reading.'));
+            }
+            if ('read' === ($field['restricted'] ?? null) && ($field['id'] ?? null) === ($object->spec['label_field'] ?? null)) {
+                $problems[] = new Problem($object->path, $at.'.restricted', new Text('restricted_label_field', 'The field names the records wherever a relation points at them: choose another label field, or restrict it for writing only.'));
+            }
             $condition = $field['condition'] ?? null;
             if (\is_array($condition) && \is_string($condition['field'] ?? null)) {
                 $message = $condition['field'] === $field['id']
@@ -472,9 +478,10 @@ final class PackageChecker
     }
 
     /**
-     * A role's references: the objects whose records it acts on, each once; the workflows it
-     * runs, manual ones (only those have a run permission); the roles it includes. Each of the
-     * package or of a package it requires. That it gives no administration right is the schema's:
+     * A role's references: the objects whose records it acts on, each once; the restricted fields
+     * it reads or writes, each once, restricted for what it gives (a field restricted for writing
+     * only has no read permission); the workflows it runs, manual ones (only those have a run
+     * permission); the roles it includes. Each of the package or of a package it requires. That it gives no administration right is the schema's:
      * it has no way to name one.
      *
      * @return list<Problem>
@@ -495,6 +502,27 @@ final class PackageChecker
                 $problems[] = new Problem($role->path, $at, new Text('role_object_twice', 'The role names "%object%" already: list all its actions once.', ['object' => $object]));
             }
             $seen[$object] = true;
+        }
+        $seen = [];
+        foreach (\is_array($role->spec['fields'] ?? null) ? $role->spec['fields'] : [] as $i => $grant) {
+            $id = \is_array($grant) && \is_string($grant['field'] ?? null) ? $grant['field'] : null;
+            if (null === $id) {
+                continue;
+            }
+            $at = \sprintf('spec.fields.%d.field', $i);
+            $field = $index->field($id);
+            $restricted = $field['restricted'] ?? null;
+            $actions = \is_array($grant['actions'] ?? null) ? $grant['actions'] : [];
+            if (null === $field) {
+                $problems[] = new Problem($role->path, $at, new Text('no_field', 'No field of the package has the id "%id%".', ['id' => $id]));
+            } elseif (isset($seen[$id])) {
+                $problems[] = new Problem($role->path, $at, new Text('role_field_twice', 'The role names "%field%" already: list all its actions once.', ['field' => $id]));
+            } elseif (null === $restricted) {
+                $problems[] = new Problem($role->path, $at, new Text('role_field_not_restricted', '"%field%" is not restricted: whoever reads and writes its records reads and writes it, there is nothing to allow.', ['field' => $id]));
+            } elseif ('write' === $restricted && \in_array('read', $actions, true)) {
+                $problems[] = new Problem($role->path, \sprintf('spec.fields.%d.actions', $i), new Text('role_field_not_read_restricted', '"%field%" is restricted for writing only: whoever reads its records reads it, there is no reading to allow.', ['field' => $id]));
+            }
+            $seen[$id] = true;
         }
         foreach (\is_array($role->spec['workflows'] ?? null) ? $role->spec['workflows'] : [] as $i => $workflow) {
             if (!\is_string($workflow)) {

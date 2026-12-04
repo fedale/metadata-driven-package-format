@@ -91,6 +91,8 @@ final class ItemStates
                 'label' => $field['label'] ?? null,
                 'required' => true === ($field['required'] ?? false),
                 'unique' => true === ($field['unique'] ?? false),
+                // Left out is none: a version written before 2.11 has the same field.
+                'restricted' => \is_string($field['restricted'] ?? null) ? $field['restricted'] : null,
                 'settings' => $settings,
                 'condition' => null === $condition ? null : ['field' => $condition['field'] ?? null, 'values' => $condition['values'] ?? []],
             ], $object);
@@ -116,8 +118,8 @@ final class ItemStates
     }
 
     /**
-     * A role's rights as sets: the order the package lists its objects, actions, workflows and
-     * included roles in means nothing.
+     * A role's rights as sets: the order the package lists its objects, fields, actions,
+     * workflows and included roles in means nothing.
      *
      * @param array<string, mixed> $spec
      *
@@ -134,12 +136,22 @@ final class ItemStates
             }
         }
         ksort($records);
+        $fields = [];
+        foreach (\is_array($spec['fields'] ?? null) ? $spec['fields'] : [] as $grant) {
+            if (\is_array($grant) && \is_string($grant['field'] ?? null)) {
+                $actions = array_values(array_filter(\is_array($grant['actions'] ?? null) ? $grant['actions'] : [], is_string(...)));
+                sort($actions);
+                $fields[$grant['field']] = $actions;
+            }
+        }
+        ksort($fields);
 
         return [
             'name' => $spec['name'] ?? null,
             'label' => $spec['label'] ?? null,
             'description' => $spec['description'] ?? null,
             'records' => $records,
+            'fields' => $fields,
             'workflows' => self::set($spec['workflows'] ?? null),
             'includes' => self::set($spec['includes'] ?? null),
         ];

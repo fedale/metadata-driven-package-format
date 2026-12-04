@@ -218,6 +218,27 @@ final class PackageIndex
         return null;
     }
 
+    /**
+     * A field of the package or of a package it requires, as its document writes it; null for
+     * none.
+     *
+     * @return array<mixed>|null
+     */
+    public function field(string $fieldId): ?array
+    {
+        $owner = $this->ownerOf($fieldId);
+        if (null === $owner) {
+            return null;
+        }
+        foreach ($this->fieldsOf($owner) as $field) {
+            if (($field['id'] ?? null) === $fieldId) {
+                return $field;
+            }
+        }
+
+        return null;
+    }
+
     public function isOwnField(string $fieldId): bool
     {
         return isset($this->fieldOwners[$fieldId]);
