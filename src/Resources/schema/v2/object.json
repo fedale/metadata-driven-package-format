@@ -46,6 +46,7 @@
                 "label": { "type": "string", "minLength": 1, "maxLength": 100 },
                 "required": { "type": "boolean" },
                 "unique": { "type": "boolean" },
+                "restricted": { "enum": ["write", "read"], "description": "Beyond its object's rights: write, read by all and written with its permission; read, read and written with its permissions (field.<object>.<field>.read and .write), which a Role gives. Left out: none. Since 2.11" },
                 "settings": { "type": ["object", "array"], "maxItems": 0, "description": "Checked per type by the field type catalog; an empty map may be written as []" },
                 "condition": {
                     "oneOf": [

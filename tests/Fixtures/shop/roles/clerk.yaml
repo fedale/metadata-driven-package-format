@@ -8,5 +8,7 @@ spec:
   records:
     - { object: acme.product, actions: [read, create, update, delete] }
     - { object: acme.tag, actions: [read, create] }
+  fields:
+    - { field: acme.product.seats, actions: [write] }
   workflows: [acme.workflow.discontinue]
   includes: [acme.role.viewer]

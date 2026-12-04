@@ -24,7 +24,7 @@ name: see [Format v2](#format-v2).
 | `SeedRecords` | The records of a seed, inline or from a CSV file |
 | `FieldTypes\FieldTypeCatalog` | The field types of format v1 and their settings, so settings are checked without metadata-driven |
 | `Constraint` | A version constraint of `spec.requires`: `^1.2`, `~1.2` or an exact `1.2.3` |
-| `Versions\ItemStates`, `Versions\VersionCheck` | A package's items (each object, field, view, form, workflow, role, navigation section, translation) in a form that compares equal when they mean the same, and whether a version's number fits what it changed against an earlier version: a patch changes labels, layouts, forms, translations, a workflow's description, a role's label and description, and the navigation; a minor adds and changes settings, a workflow's definition and a role's rights; removals, renames (a workflow's and a role's too: they are called and held by their name) and migration steps need a major |
+| `Versions\ItemStates`, `Versions\VersionCheck` | A package's items (each object, field, view, form, workflow, role, navigation section, translation) in a form that compares equal when they mean the same, and whether a version's number fits what it changed against an earlier version: a patch changes labels, layouts, forms, translations, a workflow's description, a role's label and description, and the navigation; a minor adds and changes settings, a field's restriction, a workflow's definition and a role's rights; removals, renames (a workflow's and a role's too: they are called and held by their name) and migration steps need a major |
 
 The schemas live in `src/Resources/schema/v2/`, the field types in
 `src/Resources/field-types.v1.json`. Since 2.8 a field may be a `formula`: its `expression` (a text in
@@ -197,6 +197,37 @@ spec:
   workflows: [acme.workflow.discontinue]
   includes: [acme.role.viewer]
 ```
+
+### Restricted fields
+
+Since 2.11, a field may be **restricted** beyond its object's rights, as metadata-driven restricts
+it: `restricted: write` (everyone reading the records reads it, only a holder of its write
+permission writes it) or `restricted: read` (only a holder of its read permission reads it, and of
+both writes it). A Role gives those permissions under `fields`, as ids, of the package or of the
+packages it requires:
+
+```yaml
+# objects/employee.yaml
+fields:
+  - { id: acme.employee.salary, name: salary, type: number, label: Salary, restricted: read }
+# roles/payroll.yaml
+spec:
+  name: ROLE_PAYROLL
+  label: Payroll
+  records:
+    - { object: acme.employee, actions: [read, update] }
+  fields:
+    - { field: acme.employee.salary, actions: [read, write] }
+```
+
+The checker refuses a computed field (`formula`, `rollup`) restricted for writing (nobody writes
+it), the object's label field restricted for reading (it names the records wherever a relation
+points at them), and in a role a field listed twice, one that isn't restricted, or reading one
+restricted for writing only (there is no read permission). What only metadata-driven can tell
+(a required field without a default, a label field reading the field through a formula) is
+checked there, at install. A restriction added, lifted or changed needs a minor version, as a
+role's fields do: they change who reads or writes the field. An application before 2.11 refuses
+the package.
 
 ### Navigation
 

@@ -18,6 +18,9 @@ final class FieldTypeCatalog
 {
     private const string FILE = __DIR__.'/../Resources/field-types.v1.json';
 
+    /** The types whose value metadata-driven computes: nobody writes it, a seed holds none. */
+    private const array COMPUTED = ['formula', 'rollup'];
+
     /** @var array<string, array<string, array<string, mixed>>> */
     private readonly array $types;
 
@@ -51,6 +54,14 @@ final class FieldTypeCatalog
     public function has(string $type): bool
     {
         return isset($this->types[$type]);
+    }
+
+    /**
+     * Whether metadata-driven computes the field's value (a formula, a rollup): nobody writes it.
+     */
+    public function isComputed(string $type): bool
+    {
+        return \in_array($type, self::COMPUTED, true);
     }
 
     /**

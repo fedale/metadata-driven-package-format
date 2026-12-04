@@ -12,9 +12,10 @@ use Fedale\PackageFormat\Format;
  * the version published before it. The items come from ItemStates.
  *
  * - a new major version may change anything;
- * - a minor one may add items and change their settings, conditions, search, unique sets, a
- *   workflow's definition, a role's rights, but removes and renames nothing, and carries no
- *   migration steps;
+ * - a minor one may add items and change their settings, conditions, restrictions (added or
+ *   lifted, they change who reads or writes a field), search, unique sets, a workflow's
+ *   definition, a role's rights (its fields' included), but removes and renames nothing, and
+ *   carries no migration steps;
  * - a patch only changes labels, layouts, forms, translations, a workflow's description, a role's
  *   label and description, and the navigation, which is only shown: its sections, their items
  *   and order, the objects it hides, added or removed alike.

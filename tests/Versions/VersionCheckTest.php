@@ -163,6 +163,30 @@ final class VersionCheckTest extends TestCase
     }
 
     /**
+     * A field's restriction, added, lifted or changed, needs a minor version: it changes who
+     * reads or writes the field. A role's fields are its rights: a minor too.
+     */
+    public function testARestrictionNeedsAMinorVersion(): void
+    {
+        $base = self::fixture();
+        $restricted = static fn (?string $restriction): Package => self::withProduct($base, static fn (array $fields): array => array_map(
+            static fn (array $field): array => 'acme.product.seats' === $field['id'] ? array_filter(['restricted' => $restriction] + $field, static fn (mixed $value): bool => null !== $value) : $field,
+            $fields,
+        ));
+        $lifted = $restricted(null);
+        $read = $restricted('read');
+        $withRead = self::withDocument($read, 'roles/clerk.yaml', static fn (array $spec): array => ['fields' => [['field' => 'acme.product.seats', 'actions' => ['write', 'read']]]] + $spec);
+        $reordered = self::withDocument($read, 'roles/clerk.yaml', static fn (array $spec): array => ['fields' => [['field' => 'acme.product.seats', 'actions' => ['read', 'write']]]] + $spec);
+
+        self::assertSame([], self::problems($base, $restricted('write'), '1.0.0', '1.0.1'), 'Written out the same.');
+        self::assertSame(['objects/product.yaml: field acme.product.seats: a change of restricted needs a new minor version, 1.0.1 is not one.'], self::problems($base, $lifted, '1.0.0', '1.0.1'));
+        self::assertSame(['objects/product.yaml: field acme.product.seats: a change of restricted needs a new minor version, 1.0.1 is not one.'], self::problems($lifted, $base, '1.0.0', '1.0.1'));
+        self::assertSame([], self::problems($base, $read, '1.0.0', '1.1.0'));
+        self::assertSame(['roles/clerk.yaml: role acme.role.clerk: a change of rights needs a new minor version, 1.0.1 is not one.'], self::problems($read, $withRead, '1.0.0', '1.0.1'));
+        self::assertSame([], self::problems($withRead, $reordered, '1.0.0', '1.0.1'), 'The same actions in another order.');
+    }
+
+    /**
      * A setting written with its default value is the same item as one leaving it out.
      */
     public function testADefaultWrittenOutIsNoChange(): void
