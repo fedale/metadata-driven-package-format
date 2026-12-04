@@ -1,0 +1,13 @@
+format: metadata-driven/v2
+kind: Navigation
+id: acme.navigation
+spec:
+  sections:
+    - id: acme.navigation.catalogue
+      name: catalogue
+      label: Catalogue
+      items:
+        - { view: acme.product.grid.main }
+        - { object: acme.category }
+        - { form: acme.catalogue }
+  hidden: [acme.tag]

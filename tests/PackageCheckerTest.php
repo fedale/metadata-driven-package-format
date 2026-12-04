@@ -127,6 +127,53 @@ final class PackageCheckerTest extends TestCase
         }), 'workflows/restock.yaml: spec.definition.steps.0.branches.0.steps.0.workflow: No workflow of the package has the id "acme.workflow.nothing".'];
         yield 'a workflow on a platform event' => [$restock, $definition(static fn (array $definition): array => ['trigger' => ['on' => 'member_added']] + $definition), 'workflows/restock.yaml: spec.definition.trigger.on: The data should match one item from enum'];
         yield 'two workflows with one name' => ['workflows/tag_name.yaml', static fn (array $spec): array => ['name' => 'Restock'] + $spec, 'workflows/tag_name.yaml: spec.name: Same as in workflows/restock.yaml.'];
+
+        $clerk = 'roles/clerk.yaml';
+        yield 'a role name that is no role name' => [$clerk, static fn (array $spec): array => ['name' => 'clerk'] + $spec, 'roles/clerk.yaml: spec.name: The string should match pattern: ^ROLE_[A-Z0-9_]{1,59}$'];
+        yield 'an administration right in a role' => [$clerk, static fn (array $spec): array => ['permissions' => ['admin.members']] + $spec, 'roles/clerk.yaml: spec: Additional object properties are not allowed: permissions'];
+        yield 'an action that is none' => [$clerk, static fn (array $spec): array => ['records' => [['object' => 'acme.product', 'actions' => ['export']]]] + $spec, 'roles/clerk.yaml: spec.records.0.actions.0: The data should match one item from enum'];
+        yield 'a role on no object' => [$clerk, static fn (array $spec): array => ['records' => [['object' => 'acme.order', 'actions' => ['read']]]] + $spec, 'roles/clerk.yaml: spec.records.0.object: No object of the package has the id "acme.order".'];
+        yield 'an object twice in a role' => [$clerk, static fn (array $spec): array => ['records' => [['object' => 'acme.tag', 'actions' => ['read']], ['object' => 'acme.tag', 'actions' => ['create']]]] + $spec, 'roles/clerk.yaml: spec.records.1.object: The role names "acme.tag" already: list all its actions once.'];
+        yield 'a role running no workflow' => [$clerk, static fn (array $spec): array => ['workflows' => ['acme.workflow.nothing']] + $spec, 'roles/clerk.yaml: spec.workflows.0: No workflow of the package has the id "acme.workflow.nothing".'];
+        yield 'a role running a workflow nobody starts' => [$clerk, static fn (array $spec): array => ['workflows' => ['acme.workflow.restock']] + $spec, 'roles/clerk.yaml: spec.workflows.0: "acme.workflow.restock" is not started by hand (its trigger is not manual): nobody runs it, there is nothing to allow.'];
+        yield 'a role including no role' => [$clerk, static fn (array $spec): array => ['includes' => ['acme.role.manager']] + $spec, 'roles/clerk.yaml: spec.includes.0: No role of the package has the id "acme.role.manager".'];
+        yield 'a role including itself' => [$clerk, static fn (array $spec): array => ['includes' => ['acme.role.clerk']] + $spec, 'roles/clerk.yaml: spec.includes.0: A role does not include itself.'];
+        yield 'roles including each other' => ['roles/viewer.yaml', static fn (array $spec): array => ['includes' => ['acme.role.clerk']] + $spec, 'roles/clerk.yaml: spec.includes: The roles include each other in a circle: acme.role.clerk → acme.role.viewer → acme.role.clerk.'];
+        yield 'two roles with one name' => ['roles/viewer.yaml', static fn (array $spec): array => ['name' => 'ROLE_SHOP_CLERK'] + $spec, 'roles/viewer.yaml: spec.name: Same as in roles/clerk.yaml.'];
+
+        $navigation = 'navigation/shop.yaml';
+        /** @param list<array<string, string>> $items */
+        $items = static fn (array $items): \Closure => static function (array $spec) use ($items): array {
+            $sections = self::map($spec['sections'] ?? null);
+            $sections[0] = ['items' => $items] + self::map($sections[0] ?? null);
+            $spec['sections'] = $sections;
+
+            return $spec;
+        };
+        yield 'an item of two kinds' => [$navigation, $items([['object' => 'acme.category', 'form' => 'acme.catalogue']]), 'navigation/shop.yaml: spec.sections.0.items.0: Object must have at most 1 properties, 2 found'];
+        yield 'an item on no object' => [$navigation, $items([['object' => 'acme.order']]), 'navigation/shop.yaml: spec.sections.0.items.0.object: No object of the package has the id "acme.order".'];
+        yield 'an item on no form' => [$navigation, $items([['form' => 'acme.order_entry']]), 'navigation/shop.yaml: spec.sections.0.items.0.form: No form of the package has the id "acme.order_entry".'];
+        yield 'an item on a form view' => [$navigation, $items([['view' => 'acme.product.form.main']]), 'navigation/shop.yaml: spec.sections.0.items.0.view: "acme.product.form.main" is a form view: a section lists records, through a grid view.'];
+        yield 'an item twice' => [$navigation, $items([['object' => 'acme.category'], ['object' => 'acme.category']]), 'navigation/shop.yaml: spec.sections.0.items.1.object: Already in the navigation, at spec.sections.0.items.0.object.'];
+        yield 'two sections with one name' => [$navigation, static function (array $spec): array {
+            $sections = self::map($spec['sections'] ?? null);
+            $sections[1] = ['id' => 'acme.navigation.more', 'name' => 'catalogue', 'label' => 'More', 'items' => [['object' => 'acme.product']]];
+            $spec['sections'] = $sections;
+
+            return $spec;
+        }, 'navigation/shop.yaml: spec.sections.1.name: Another section has the name "catalogue".'];
+        yield 'a hidden object in a section' => [$navigation, static fn (array $spec): array => ['hidden' => ['acme.category']] + $spec, 'navigation/shop.yaml: spec.hidden.0: The object is in a section, at spec.sections.0.items.1.object: it can\'t be hidden as well.'];
+    }
+
+    public function testAPackageHasOneNavigation(): void
+    {
+        $package = self::fixture();
+        $navigation = array_values(array_filter($package->documents, static fn (Document $document): bool => 'navigation/shop.yaml' === $document->path))[0];
+        $second = new Document($navigation->kind, 'acme.navigation.more', $navigation->spec, 'navigation/more.yaml');
+
+        $problems = array_map(strval(...), self::checker()->check(new Package($package->manifest, [...$package->documents, $second], $package->directory)));
+
+        self::assertContains('navigation/more.yaml: kind: Same as in navigation/shop.yaml.', $problems, implode("\n", $problems));
     }
 
     public function testADocumentBreakingItsSchemaIsNotCheckedFurther(): void

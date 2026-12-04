@@ -1,0 +1,11 @@
+format: metadata-driven/v2
+kind: Role
+id: acme.role.viewer
+spec:
+  name: ROLE_SHOP_VIEWER
+  label: Shop viewer
+  description: Reads the products, their categories and their tags.
+  records:
+    - { object: acme.product, actions: [read] }
+    - { object: acme.category, actions: [read] }
+    - { object: acme.tag, actions: [read] }

@@ -72,6 +72,33 @@ final class RequiresTest extends TestCase
         self::assertContains('objects/area.yaml: spec.fields.0.id: Already the id of a field of acme/places, which this package requires.', $problems);
     }
 
+    public function testARoleAndANavigationReferenceTheRequiredPackage(): void
+    {
+        $places = self::with(self::places(), new Document(DocumentKind::Role, 'acme.role.geography', [
+            'name' => 'ROLE_GEOGRAPHY',
+            'label' => 'Geography',
+            'records' => [['object' => 'acme.region', 'actions' => ['read']]],
+        ], 'roles/geography.yaml'));
+        $people = self::with(self::people(), new Document(DocumentKind::Role, 'acme.role.registrar', [
+            'name' => 'ROLE_REGISTRAR',
+            'label' => 'Registrar',
+            'records' => [['object' => 'acme.person', 'actions' => ['read', 'create']], ['object' => 'acme.region', 'actions' => ['read']]],
+            'includes' => ['acme.role.geography'],
+        ], 'roles/registrar.yaml'));
+        $people = self::with($people, new Document(DocumentKind::Navigation, 'acme.navigation', [
+            'sections' => [['id' => 'acme.navigation.registry', 'name' => 'registry', 'label' => 'Registry', 'items' => [['object' => 'acme.person'], ['object' => 'acme.region']]]],
+            'hidden' => ['acme.region'],
+        ], 'navigation/people.yaml'));
+
+        self::assertSame([
+            'navigation/people.yaml: spec.hidden.0: "acme.region" is an object of acme/places: a package hides its own objects only.',
+        ], self::problems($people, [$places]), 'A section may list a required package\'s object; only its own objects are hidden.');
+        self::assertContains('roles/registrar.yaml: spec.includes.0: No role of the package has the id "acme.role.geography".', self::problems($people, [self::places()]));
+
+        $taken = self::with(self::people(), new Document(DocumentKind::Role, 'acme.role.geography', ['name' => 'ROLE_PEOPLE', 'label' => 'People'], 'roles/people.yaml'));
+        self::assertContains('roles/people.yaml: id: Already the id of an item of acme/places, which this package requires.', self::problems($taken, [$places]));
+    }
+
     public function testItOnlyReferencesTheRequiredObjects(): void
     {
         $people = self::with(self::with(self::people(), new Document(DocumentKind::View, 'acme.view.region.grid.main', [

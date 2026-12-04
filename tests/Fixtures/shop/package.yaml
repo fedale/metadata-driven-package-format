@@ -15,3 +15,5 @@ spec:
     - translations/*.yaml
     - seeds/*.yaml
     - workflows/*.yaml
+    - roles/*.yaml
+    - navigation/*.yaml

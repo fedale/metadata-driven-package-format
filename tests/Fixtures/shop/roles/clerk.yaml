@@ -1,0 +1,12 @@
+format: metadata-driven/v2
+kind: Role
+id: acme.role.clerk
+spec:
+  name: ROLE_SHOP_CLERK
+  label: Shop clerk
+  description: Keeps the catalogue up to date, and discontinues products.
+  records:
+    - { object: acme.product, actions: [read, create, update, delete] }
+    - { object: acme.tag, actions: [read, create] }
+  workflows: [acme.workflow.discontinue]
+  includes: [acme.role.viewer]

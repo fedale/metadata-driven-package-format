@@ -37,9 +37,12 @@ final class PackageDirectoryTest extends TestCase
         self::assertSame('1.0.0', $package->version());
         self::assertSame([
             'forms/catalogue.yaml',
+            'navigation/shop.yaml',
             'objects/category.yaml',
             'objects/product.yaml',
             'objects/tag.yaml',
+            'roles/clerk.yaml',
+            'roles/viewer.yaml',
             'seeds/category.yaml',
             'seeds/product.yaml',
             'seeds/tag.yaml',
@@ -47,6 +50,7 @@ final class PackageDirectoryTest extends TestCase
             'translations/it.yaml',
             'views/product.form.main.yaml',
             'views/product.grid.main.yaml',
+            'workflows/discontinue.yaml',
             'workflows/restock.yaml',
             'workflows/tag_name.yaml',
         ], array_map(static fn (Document $document): string => $document->path, $package->documents));

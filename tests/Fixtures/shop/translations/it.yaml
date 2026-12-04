@@ -8,3 +8,4 @@ spec:
     object.product.plural: Prodotti
     field.product.name: Nome
     text.identity: Identità
+    navigation.catalogue: Catalogo
