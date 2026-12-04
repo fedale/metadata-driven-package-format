@@ -64,9 +64,12 @@ final class PackageChecker
                 DocumentKind::View => $this->checkView($document, $index),
                 DocumentKind::Form => $this->checkForm($document, $index),
                 DocumentKind::Workflow => self::checkWorkflow($document, $index),
+                DocumentKind::Role => self::checkRole($document, $index),
+                DocumentKind::Navigation => self::checkNavigation($document, $index),
                 default => [],
             }];
         }
+        $problems = [...$problems, ...self::checkRoleCycles($valid, $index)];
         $seeds = array_values(array_filter($valid, static fn (Document $document): bool => DocumentKind::Seed === $document->kind));
 
         return [...$problems, ...$this->checkSeeds($package, $seeds, $index, $requiredSeeds), ...$this->checkMigrations($package->manifest, $index)];
@@ -157,6 +160,7 @@ final class PackageChecker
                     DocumentKind::Object => \in_array($document->id, $required->ownIds()['objects'], true),
                     DocumentKind::Form => \in_array($document->id, $required->ownIds()['forms'], true),
                     DocumentKind::Workflow => \in_array($document->id, $required->ownIds()['workflows'], true),
+                    DocumentKind::Role => \in_array($document->id, $required->ownIds()['roles'], true),
                     default => false,
                 };
                 if ($taken) {
@@ -462,6 +466,174 @@ final class PackageChecker
                 $problems = [...$problems, ...self::checkSteps($path, $here.'.branches.'.$b.'.steps', \is_array($branch) ? ($branch['steps'] ?? null) : null, $index)];
             }
             $problems = [...$problems, ...self::checkSteps($path, $here.'.steps', $step['steps'] ?? null, $index)];
+        }
+
+        return $problems;
+    }
+
+    /**
+     * A role's references: the objects whose records it acts on, each once; the workflows it
+     * runs, manual ones (only those have a run permission); the roles it includes. Each of the
+     * package or of a package it requires. That it gives no administration right is the schema's:
+     * it has no way to name one.
+     *
+     * @return list<Problem>
+     */
+    private static function checkRole(Document $role, PackageIndex $index): array
+    {
+        $problems = [];
+        $seen = [];
+        foreach (\is_array($role->spec['records'] ?? null) ? $role->spec['records'] : [] as $i => $grant) {
+            $object = \is_array($grant) && \is_string($grant['object'] ?? null) ? $grant['object'] : null;
+            if (null === $object) {
+                continue;
+            }
+            $at = \sprintf('spec.records.%d.object', $i);
+            if (!$index->hasObject($object)) {
+                $problems[] = new Problem($role->path, $at, new Text('no_object', 'No object of the package has the id "%id%".', ['id' => $object]));
+            } elseif (isset($seen[$object])) {
+                $problems[] = new Problem($role->path, $at, new Text('role_object_twice', 'The role names "%object%" already: list all its actions once.', ['object' => $object]));
+            }
+            $seen[$object] = true;
+        }
+        foreach (\is_array($role->spec['workflows'] ?? null) ? $role->spec['workflows'] : [] as $i => $workflow) {
+            if (!\is_string($workflow)) {
+                continue;
+            }
+            $at = \sprintf('spec.workflows.%d', $i);
+            if (!$index->hasWorkflow($workflow)) {
+                $problems[] = new Problem($role->path, $at, new Text('no_workflow', 'No workflow of the package has the id "%id%".', ['id' => $workflow]));
+            } elseif (!$index->isManualWorkflow($workflow)) {
+                $problems[] = new Problem($role->path, $at, new Text('role_workflow_not_manual', '"%workflow%" is not started by hand (its trigger is not manual): nobody runs it, there is nothing to allow.', ['workflow' => $workflow]));
+            }
+        }
+        foreach (\is_array($role->spec['includes'] ?? null) ? $role->spec['includes'] : [] as $i => $included) {
+            if (!\is_string($included)) {
+                continue;
+            }
+            $at = \sprintf('spec.includes.%d', $i);
+            if ($included === $role->id) {
+                $problems[] = new Problem($role->path, $at, new Text('role_includes_itself', 'A role does not include itself.'));
+            } elseif (!$index->hasRole($included)) {
+                $problems[] = new Problem($role->path, $at, new Text('no_role', 'No role of the package has the id "%id%".', ['id' => $included]));
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Roles including each other in a circle, which metadata-driven's roles can't do: reported
+     * once per circle, on the role it is found from.
+     *
+     * @param list<Document> $documents
+     *
+     * @return list<Problem>
+     */
+    private static function checkRoleCycles(array $documents, PackageIndex $index): array
+    {
+        $roles = $index->ownRoles();
+        $paths = [];
+        foreach ($documents as $document) {
+            if (DocumentKind::Role === $document->kind) {
+                $paths[$document->id] = $document->path;
+            }
+        }
+        $problems = [];
+        $reported = [];
+        foreach (array_keys($roles) as $start) {
+            // Depth first along "includes", the own roles only: a required package's are checked there.
+            $stack = [[$start, [$start]]];
+            while ([] !== $stack) {
+                [$role, $trail] = array_pop($stack);
+                foreach ($roles[$role] ?? [] as $included) {
+                    if ($included === $start) {
+                        $circle = $trail;
+                        sort($circle);
+                        $key = implode(' ', $circle);
+                        if (!isset($reported[$key])) {
+                            $reported[$key] = true;
+                            $problems[] = new Problem($paths[$start] ?? '', 'spec.includes', new Text('role_cycle', 'The roles include each other in a circle: %roles%.', ['roles' => implode(' → ', [...$trail, $start])]));
+                        }
+                    } elseif (!\in_array($included, $trail, true) && $included !== $role) {
+                        $stack[] = [$included, [...$trail, $included]];
+                    }
+                }
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * The sections' items, each naming an object, a form or a grid view of the package or of a
+     * package it requires, once in the whole navigation; the sections' ids and names, once each;
+     * the hidden objects, the package's own, and in no section.
+     *
+     * @return list<Problem>
+     */
+    private static function checkNavigation(Document $navigation, PackageIndex $index): array
+    {
+        $problems = [];
+        /** @var array{id: array<string, true>, name: array<string, true>} $seen */
+        $seen = ['id' => [], 'name' => []];
+        $targets = [];
+        foreach (\is_array($navigation->spec['sections'] ?? null) ? $navigation->spec['sections'] : [] as $s => $section) {
+            if (!\is_array($section)) {
+                continue;
+            }
+            $at = 'spec.sections.'.$s;
+            foreach (['id', 'name'] as $key) {
+                $value = \is_string($section[$key] ?? null) ? $section[$key] : null;
+                if (null === $value) {
+                    continue;
+                }
+                if (isset($seen[$key][$value])) {
+                    $problems[] = new Problem($navigation->path, $at.'.'.$key, new Text('section_twice', 'Another section has the %key% "%value%".', ['key' => $key, 'value' => $value]));
+                }
+                $seen[$key][$value] = true;
+            }
+            foreach (\is_array($section['items'] ?? null) ? $section['items'] : [] as $i => $item) {
+                if (!\is_array($item)) {
+                    continue;
+                }
+                $kind = array_key_first($item);
+                $id = $item[$kind] ?? null;
+                if (!\is_string($kind) || !\is_string($id)) {
+                    continue;
+                }
+                $here = \sprintf('%s.items.%d.%s', $at, $i, $kind);
+                $message = match ($kind) {
+                    'object' => $index->hasObject($id) ? null : new Text('no_object', 'No object of the package has the id "%id%".', ['id' => $id]),
+                    'form' => $index->hasForm($id) ? null : new Text('no_form', 'No form of the package has the id "%id%".', ['id' => $id]),
+                    'view' => match ($index->viewKind($id)) {
+                        null => new Text('no_view', 'No view of the package has the id "%id%".', ['id' => $id]),
+                        'grid' => null,
+                        default => new Text('navigation_view_not_grid', '"%view%" is a form view: a section lists records, through a grid view.', ['view' => $id]),
+                    },
+                    default => null,
+                };
+                if (null === $message && isset($targets[$kind.' '.$id])) {
+                    $message = new Text('navigation_item_twice', 'Already in the navigation, at %at%.', ['at' => $targets[$kind.' '.$id]]);
+                }
+                $targets[$kind.' '.$id] ??= $here;
+                if (null !== $message) {
+                    $problems[] = new Problem($navigation->path, $here, $message);
+                }
+            }
+        }
+        foreach (\is_array($navigation->spec['hidden'] ?? null) ? $navigation->spec['hidden'] : [] as $i => $object) {
+            if (!\is_string($object)) {
+                continue;
+            }
+            $at = 'spec.hidden.'.$i;
+            if (!$index->hasOwnObject($object)) {
+                $problems[] = new Problem($navigation->path, $at, null !== ($owner = $index->requiredPackageOf($object))
+                    ? new Text('hidden_foreign_object', '"%object%" is an object of %package%: a package hides its own objects only.', ['object' => $object, 'package' => $owner])
+                    : new Text('no_object', 'No object of the package has the id "%id%".', ['id' => $object]));
+            } elseif (isset($targets['object '.$object])) {
+                $problems[] = new Problem($navigation->path, $at, new Text('hidden_in_section', 'The object is in a section, at %at%: it can\'t be hidden as well.', ['at' => $targets['object '.$object]]));
+            }
         }
 
         return $problems;

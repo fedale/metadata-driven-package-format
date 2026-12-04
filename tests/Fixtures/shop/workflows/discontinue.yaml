@@ -1,0 +1,10 @@
+format: metadata-driven/v2
+kind: Workflow
+id: acme.workflow.discontinue
+spec:
+  name: Discontinue
+  description: Started by hand on a product, it leaves it no seats.
+  definition:
+    trigger: { on: manual, object: acme.product }
+    steps:
+      - { key: empty, type: update_record, object: acme.product, record: '{{ $trigger.record.id }}', values: { seats: 0 } }

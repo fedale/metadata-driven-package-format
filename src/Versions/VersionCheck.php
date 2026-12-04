@@ -13,14 +13,20 @@ use Fedale\PackageFormat\Format;
  *
  * - a new major version may change anything;
  * - a minor one may add items and change their settings, conditions, search, unique sets, a
- *   workflow's definition, but removes and renames nothing, and carries no migration steps;
- * - a patch only changes labels, layouts, forms, translations and a workflow's description.
+ *   workflow's definition, a role's rights, but removes and renames nothing, and carries no
+ *   migration steps;
+ * - a patch only changes labels, layouts, forms, translations, a workflow's description, a role's
+ *   label and description, and the navigation, which is only shown: its sections, their items
+ *   and order, the objects it hides, added or removed alike.
  *
  * A package whose number lies about its changes is refused: who installs a minor version
  * expects to lose nothing.
  */
 final class VersionCheck
 {
+    /** Items that are only shown: added, removed or changed in any version. */
+    private const array SHOWN_ONLY = ['translation', 'section', 'hidden'];
+
     /**
      * @param array<string, ItemState> $base
      * @param array<string, ItemState> $theirs
@@ -42,14 +48,14 @@ final class VersionCheck
             $problems[] = \sprintf('%s: spec.migrations: migration steps need a new major version, %s is not one.', Format::MANIFEST, $to);
         }
         foreach ($base as $key => $state) {
-            if (!isset($theirs[$key]) && 'translation' !== $state->kind) {
+            if (!isset($theirs[$key]) && !\in_array($state->kind, self::SHOWN_ONLY, true)) {
                 $needs('a removal', $state, 'major');
             }
         }
         foreach ($theirs as $key => $state) {
             $old = $base[$key] ?? null;
             if (null === $old) {
-                if (!$minor && 'translation' !== $state->kind) {
+                if (!$minor && !\in_array($state->kind, self::SHOWN_ONLY, true)) {
                     $needs('an addition', $state, 'minor');
                 }
                 continue;
@@ -58,8 +64,9 @@ final class VersionCheck
                 continue;
             }
             $changed = array_keys(array_filter($state->value, static fn (mixed $value, int|string $key): bool => ($old->value[$key] ?? null) !== $value, \ARRAY_FILTER_USE_BOTH));
-            // A workflow is called by its name: renamed, the workflows calling it break.
-            if (\in_array('name', $changed, true) && \in_array($state->kind, ['object', 'field', 'workflow'], true)) {
+            // A workflow is called by its name: renamed, the workflows calling it break. A role is
+            // held by its name: renamed, its members lose it.
+            if (\in_array('name', $changed, true) && \in_array($state->kind, ['object', 'field', 'workflow', 'role'], true)) {
                 $needs('a rename', $state, 'major');
             } elseif ('object' === $state->kind && \in_array('key', $changed, true)) {
                 // Every table pointing at the object holds keys of its type.
@@ -68,6 +75,8 @@ final class VersionCheck
                 $needs(\sprintf('a change of %s', implode(', ', array_diff($changed, ['label', 'plural']))), $state, 'minor');
             } elseif (!$minor && 'workflow' === $state->kind && \in_array('definition', $changed, true)) {
                 $needs('a change of definition', $state, 'minor');
+            } elseif (!$minor && 'role' === $state->kind && [] !== array_diff($changed, ['label', 'description'])) {
+                $needs('a change of rights', $state, 'minor');
             }
         }
 

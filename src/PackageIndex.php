@@ -34,8 +34,14 @@ final class PackageIndex
     /** @var list<string> the form ids */
     private array $forms = [];
 
-    /** @var array<string, true> workflow ids */
+    /** @var array<string, bool> workflow id => whether it is manual (a role may run it) */
     private array $workflows = [];
+
+    /** @var array<string, list<string>> role id => the ids of the roles it includes */
+    private array $roles = [];
+
+    /** @var array<string, string> view id => its kind (form, grid) */
+    private array $views = [];
 
     /**
      * @param list<Document> $documents
@@ -66,7 +72,15 @@ final class PackageIndex
                 $this->forms[] = $document->id;
             }
             if (DocumentKind::Workflow === $document->kind) {
-                $this->workflows[$document->id] = true;
+                $definition = \is_array($document->spec['definition'] ?? null) ? $document->spec['definition'] : [];
+                $trigger = \is_array($definition['trigger'] ?? null) ? $definition['trigger'] : [];
+                $this->workflows[$document->id] = 'manual' === ($trigger['on'] ?? null);
+            }
+            if (DocumentKind::Role === $document->kind) {
+                $this->roles[$document->id] = array_values(array_filter(\is_array($document->spec['includes'] ?? null) ? $document->spec['includes'] : [], \is_string(...)));
+            }
+            if (DocumentKind::View === $document->kind) {
+                $this->views[$document->id] = \is_string($document->spec['kind'] ?? null) ? $document->spec['kind'] : '';
             }
             if (DocumentKind::Object === $document->kind) {
                 $this->objects[$document->id] = true;
@@ -129,6 +143,67 @@ final class PackageIndex
         return false;
     }
 
+    /**
+     * Whether the id names a manual workflow of the package or of a package it requires: one a
+     * role may run (a run permission exists for manual workflows only).
+     */
+    public function isManualWorkflow(string $id): bool
+    {
+        if (isset($this->workflows[$id])) {
+            return $this->workflows[$id];
+        }
+        foreach ($this->required as $index) {
+            if ($index->hasWorkflow($id)) {
+                return $index->isManualWorkflow($id);
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the id names a role of the package or of a package it requires.
+     */
+    public function hasRole(string $id): bool
+    {
+        return isset($this->roles[$id]) || array_any($this->required, static fn (self $index): bool => $index->hasRole($id));
+    }
+
+    /**
+     * The package's own roles, each with the ids of the roles it includes.
+     *
+     * @return array<string, list<string>>
+     */
+    public function ownRoles(): array
+    {
+        return $this->roles;
+    }
+
+    /**
+     * Whether the id names a form of the package or of a package it requires.
+     */
+    public function hasForm(string $id): bool
+    {
+        return \in_array($id, $this->forms, true) || array_any($this->required, static fn (self $index): bool => $index->hasForm($id));
+    }
+
+    /**
+     * The kind of a view of the package or of a package it requires (form, grid); null for none.
+     */
+    public function viewKind(string $id): ?string
+    {
+        if (isset($this->views[$id])) {
+            return $this->views[$id];
+        }
+        foreach ($this->required as $index) {
+            if (null !== ($kind = $index->viewKind($id))) {
+                return $kind;
+            }
+        }
+
+        return null;
+    }
+
     public function ownerOf(string $fieldId): ?string
     {
         if (isset($this->fieldOwners[$fieldId])) {
@@ -166,13 +241,13 @@ final class PackageIndex
     }
 
     /**
-     * The package's own ids, by kind: objects, fields, forms, workflows.
+     * The package's own ids, by kind: objects, fields, forms, workflows, roles.
      *
-     * @return array{objects: list<string>, fields: list<string>, forms: list<string>, workflows: list<string>}
+     * @return array{objects: list<string>, fields: list<string>, forms: list<string>, workflows: list<string>, roles: list<string>}
      */
     public function ownIds(): array
     {
-        return ['objects' => array_keys($this->objects), 'fields' => array_keys($this->fieldOwners), 'forms' => $this->forms, 'workflows' => array_keys($this->workflows)];
+        return ['objects' => array_keys($this->objects), 'fields' => array_keys($this->fieldOwners), 'forms' => $this->forms, 'workflows' => array_keys($this->workflows), 'roles' => array_keys($this->roles)];
     }
 
     /**
@@ -203,8 +278,9 @@ final class PackageIndex
     }
 
     /**
-     * What must be unique in a package beyond ids: object, form and workflow names, a view's name per
-     * object and kind, one Translations document per language, one Seed per object.
+     * What must be unique in a package beyond ids: object, form, workflow and role names, a view's
+     * name per object and kind, one Translations document per language, one Seed per object, one
+     * Navigation document.
      *
      * @return array{string, string}|null the unique key, and where the document holds it
      */
@@ -213,13 +289,14 @@ final class PackageIndex
         $spec = $document->spec;
 
         return match ($document->kind) {
-            DocumentKind::Object, DocumentKind::Form, DocumentKind::Workflow => \is_string($spec['name'] ?? null) ? [$document->kind->value.' '.$spec['name'], 'spec.name'] : null,
+            DocumentKind::Object, DocumentKind::Form, DocumentKind::Workflow, DocumentKind::Role => \is_string($spec['name'] ?? null) ? [$document->kind->value.' '.$spec['name'], 'spec.name'] : null,
             DocumentKind::View => \is_string($spec['object'] ?? null) && \is_string($spec['kind'] ?? null) && \is_string($spec['name'] ?? null)
                 ? [\sprintf('View %s %s %s', $spec['object'], $spec['kind'], $spec['name']), 'spec.name']
                 : null,
             DocumentKind::Translations => \is_string($spec['locale'] ?? null) ? ['Translations '.$spec['locale'], 'spec.locale'] : null,
             // One seed per object: references to its records go by its key.
             DocumentKind::Seed => \is_string($spec['object'] ?? null) ? ['Seed '.$spec['object'], 'spec.object'] : null,
+            DocumentKind::Navigation => ['Navigation', 'kind'],
             default => null,
         };
     }

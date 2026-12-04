@@ -102,6 +102,50 @@ final class VersionCheckTest extends TestCase
     }
 
     /**
+     * A role: its label and description in a patch, its rights in a minor, its name in a major
+     * (its members hold it by name); added in a minor, removed in a major. Its rights are sets.
+     */
+    public function testARolesChangesFitTheirNumber(): void
+    {
+        $base = self::fixture();
+        $clerk = static fn (\Closure $change): Package => self::withDocument($base, 'roles/clerk.yaml', $change);
+        $relabelled = $clerk(static fn (array $spec): array => ['label' => 'Clerk', 'description' => 'Keeps the catalogue.'] + $spec);
+        $widened = $clerk(static fn (array $spec): array => ['records' => [['object' => 'acme.category', 'actions' => ['read', 'update']]]] + $spec);
+        $renamed = $clerk(static fn (array $spec): array => ['name' => 'ROLE_SHOP_STAFF'] + $spec);
+        $reordered = $clerk(static fn (array $spec): array => ['records' => [['object' => 'acme.tag', 'actions' => ['create', 'read']], ['object' => 'acme.product', 'actions' => ['delete', 'update', 'create', 'read']]]] + $spec);
+        $without = new Package($base->manifest, array_values(array_filter($base->documents, static fn (Document $document): bool => 'roles/clerk.yaml' !== $document->path)), $base->directory);
+
+        self::assertSame([], self::problems($base, $relabelled, '1.0.0', '1.0.1'));
+        self::assertSame([], self::problems($base, $reordered, '1.0.0', '1.0.1'), 'The same rights in another order.');
+        self::assertSame(['roles/clerk.yaml: role acme.role.clerk: a change of rights needs a new minor version, 1.0.1 is not one.'], self::problems($base, $widened, '1.0.0', '1.0.1'));
+        self::assertSame([], self::problems($base, $widened, '1.0.0', '1.1.0'));
+        self::assertSame(['roles/clerk.yaml: role acme.role.clerk: a rename needs a new major version, 1.1.0 is not one.'], self::problems($base, $renamed, '1.0.0', '1.1.0'));
+        self::assertSame(['roles/clerk.yaml: role acme.role.clerk: a removal needs a new major version, 1.1.0 is not one.'], self::problems($base, $without, '1.0.0', '1.1.0'));
+        self::assertSame(['roles/clerk.yaml: role acme.role.clerk: an addition needs a new minor version, 1.0.1 is not one.'], self::problems($without, $base, '1.0.0', '1.0.1'));
+    }
+
+    /**
+     * The navigation is only shown: its sections come, go and change in a patch.
+     */
+    public function testTheNavigationChangesInAPatch(): void
+    {
+        $base = self::fixture();
+        $changed = self::withDocument($base, 'navigation/shop.yaml', static fn (array $spec): array => ['sections' => [
+            ['id' => 'acme.navigation.products', 'name' => 'products', 'label' => 'Products', 'items' => [['object' => 'acme.product']]],
+            ['id' => 'acme.navigation.catalogue', 'name' => 'catalogue', 'label' => 'The catalogue', 'items' => [['object' => 'acme.category']]],
+        ], 'hidden' => []] + $spec);
+        $without = new Package($base->manifest, array_values(array_filter($base->documents, static fn (Document $document): bool => DocumentKind::Navigation !== $document->kind)), $base->directory);
+
+        self::assertSame([], self::problems($base, $changed, '1.0.0', '1.0.1'));
+        self::assertSame([], self::problems($base, $without, '1.0.0', '1.0.1'));
+        self::assertSame([], self::problems($without, $base, '1.0.0', '1.0.1'));
+        $catalogue = self::states($changed)['section:acme.navigation.catalogue']->value;
+        self::assertIsArray($catalogue);
+        self::assertSame(1, $catalogue['position'] ?? null, 'Its order is part of it.');
+        self::assertArrayHasKey('translation:it:navigation|acme.navigation.catalogue', self::states($base), 'A section\'s translations name it by id: renamed, they stay its own.');
+    }
+
+    /**
      * Every table pointing at an object holds keys of its type: changing it is a major change. A
      * key left out (a version written before 2.4) is a UUID one.
      */
@@ -143,6 +187,17 @@ final class VersionCheckTest extends TestCase
     private static function states(Package $package): array
     {
         return (new ItemStates(new FieldTypeCatalog()))->of($package);
+    }
+
+    /**
+     * @param \Closure(array<string, mixed>): array<string, mixed> $change
+     */
+    private static function withDocument(Package $package, string $path, \Closure $change): Package
+    {
+        return new Package($package->manifest, array_map(
+            static fn (Document $document): Document => $path === $document->path ? new Document($document->kind, $document->id, $change($document->spec), $document->path) : $document,
+            $package->documents,
+        ), $package->directory);
     }
 
     /**

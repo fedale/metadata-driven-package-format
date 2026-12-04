@@ -1,0 +1,44 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:metadata-driven:schema:v2:role",
+    "title": "The spec of a Role document: a role the package ships, its rights on records and workflows, its objects, workflows and child roles as ids",
+    "description": "A package's role gives rights on data and workflows only: never the administration of a workspace (its model, members, roles, settings), which an admin adds by hand",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["name", "label"],
+    "properties": {
+        "name": { "type": "string", "pattern": "^ROLE_[A-Z0-9_]{1,59}$", "description": "ROLE_ and capital letters, digits or underscores, as metadata-driven names its roles: unique in a workspace" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "records": {
+            "type": "array",
+            "description": "What the role may do with the records of each object, of the package or of one it requires",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["object", "actions"],
+                "properties": {
+                    "object": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+                    "actions": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": { "enum": ["read", "create", "update", "delete"] }
+                    }
+                }
+            }
+        },
+        "workflows": {
+            "type": "array",
+            "uniqueItems": true,
+            "description": "The manual workflows the role may run, of the package or of one it requires",
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" }
+        },
+        "includes": {
+            "type": "array",
+            "uniqueItems": true,
+            "description": "Roles whose rights this one has too, of the package or of one it requires",
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" }
+        }
+    }
+}

@@ -24,7 +24,7 @@ name: see [Format v2](#format-v2).
 | `SeedRecords` | The records of a seed, inline or from a CSV file |
 | `FieldTypes\FieldTypeCatalog` | The field types of format v1 and their settings, so settings are checked without metadata-driven |
 | `Constraint` | A version constraint of `spec.requires`: `^1.2`, `~1.2` or an exact `1.2.3` |
-| `Versions\ItemStates`, `Versions\VersionCheck` | A package's items (each object, field, view, form, workflow, translation) in a form that compares equal when they mean the same, and whether a version's number fits what it changed against an earlier version: a patch changes labels, layouts, forms, translations and a workflow's description; a minor adds and changes settings and a workflow's definition; removals, renames (a workflow's too: it is called by its name) and migration steps need a major |
+| `Versions\ItemStates`, `Versions\VersionCheck` | A package's items (each object, field, view, form, workflow, role, navigation section, translation) in a form that compares equal when they mean the same, and whether a version's number fits what it changed against an earlier version: a patch changes labels, layouts, forms, translations, a workflow's description, a role's label and description, and the navigation; a minor adds and changes settings, a workflow's definition and a role's rights; removals, renames (a workflow's and a role's too: they are called and held by their name) and migration steps need a major |
 
 The schemas live in `src/Resources/schema/v2/`, the field types in
 `src/Resources/field-types.v1.json`. Since 2.8 a field may be a `formula`: its `expression` (a text in
@@ -172,6 +172,60 @@ spec:
       - { key: empty, type: filter, when: { field: $trigger.record.seats, op: eq, value: 0 } }
       - { key: tag, type: create_record, object: acme.tag, values: { name: 'restock {{ $trigger.record.sku }}' } }
 ```
+
+### Roles
+
+Since 2.10, a package may carry roles (`roles/<name>.yaml`, kind `Role`): what each may do with
+the records of objects (`read`, `create`, `update`, `delete`), the manual workflows it may run,
+and the roles it includes, as ids, of the package or of the packages it requires. Its name is the
+role's in the workspace: `ROLE_` and capitals. A package's role gives rights on data and
+workflows only, never the administration of a workspace (its model, members, roles, settings):
+the schema has no way to name it. The checker resolves the ids, refuses an object listed twice, a
+workflow that isn't manual (only those have a run permission), and roles including each other in
+a circle.
+
+```yaml
+format: metadata-driven/v2
+kind: Role
+id: acme.role.clerk
+spec:
+  name: ROLE_SHOP_CLERK
+  label: Shop clerk
+  records:
+    - { object: acme.product, actions: [read, create, update, delete] }
+    - { object: acme.tag, actions: [read, create] }
+  workflows: [acme.workflow.discontinue]
+  includes: [acme.role.viewer]
+```
+
+### Navigation
+
+Since 2.10, a package may carry one navigation (`navigation/<name>.yaml`, kind `Navigation`): the
+sections it adds to a workspace's home page, in order, each with an id, a name (its translations
+go under `navigation.<name>`), a label and its items: an object (its records), a form (to fill
+in) or a grid view, as ids, of the package or of the packages it requires. `hidden` lists objects
+of the package nobody opens on their own (a junction, a lookup list), left out of the home page.
+The checker resolves the ids and refuses an item twice, a form view, and a hidden object that is
+in a section.
+
+```yaml
+format: metadata-driven/v2
+kind: Navigation
+id: acme.navigation
+spec:
+  sections:
+    - id: acme.navigation.catalogue
+      name: catalogue
+      label: Catalogue
+      items:
+        - { view: acme.product.grid.main }
+        - { object: acme.category }
+        - { form: acme.catalogue }
+  hidden: [acme.tag]
+```
+
+Both are additive: the format stays `metadata-driven/v2`, and an application that doesn't know
+the kinds refuses the package.
 
 What only metadata-driven can tell (a form that does not fit its objects, a value that does not
 fit its field) is checked there, at install.

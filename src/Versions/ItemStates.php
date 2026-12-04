@@ -15,7 +15,8 @@ use Fedale\PackageFormat\Package;
  * upgrade compares them item by item.
  *
  * The items: an object's own properties ("object:<id>"), each field ("field:<id>"), each view,
- * each form, each workflow, and each translation ("translation:<locale>:<key>", its key naming objects, fields
+ * each form, each workflow, each role, each navigation section ("section:<id>", its position
+ * included), the objects the navigation hides ("hidden:navigation"), and each translation ("translation:<locale>:<key>", its key naming objects, fields
  * and forms by id, so that a rename does not make it another item). Defaults are filled in and
  * lists that are sets are sorted: a package that leaves a default out equals one that writes it.
  */
@@ -40,6 +41,8 @@ final class ItemStates
                 DocumentKind::Form => [new ItemState('form', $document->id, ['name' => $document->spec['name'] ?? null, 'definition' => $document->spec['definition'] ?? null], $document)],
                 DocumentKind::Translations => self::translations($document, $names),
                 DocumentKind::Workflow => [new ItemState('workflow', $document->id, ['name' => $document->spec['name'] ?? null, 'description' => $document->spec['description'] ?? null, 'definition' => self::keySorted($document->spec['definition'] ?? null)], $document)],
+                DocumentKind::Role => [new ItemState('role', $document->id, self::role($document->spec), $document)],
+                DocumentKind::Navigation => self::navigation($document),
                 default => [],
             } as $state) {
                 $states[$state->key()] = $state;
@@ -110,6 +113,72 @@ final class ItemStates
             'default' => true === ($spec['default'] ?? false),
             'source' => \is_string($spec['source'] ?? null) ? rtrim($spec['source']) : null,
         ];
+    }
+
+    /**
+     * A role's rights as sets: the order the package lists its objects, actions, workflows and
+     * included roles in means nothing.
+     *
+     * @param array<string, mixed> $spec
+     *
+     * @return array<string, mixed>
+     */
+    private static function role(array $spec): array
+    {
+        $records = [];
+        foreach (\is_array($spec['records'] ?? null) ? $spec['records'] : [] as $grant) {
+            if (\is_array($grant) && \is_string($grant['object'] ?? null)) {
+                $actions = array_values(array_filter(\is_array($grant['actions'] ?? null) ? $grant['actions'] : [], is_string(...)));
+                sort($actions);
+                $records[$grant['object']] = $actions;
+            }
+        }
+        ksort($records);
+
+        return [
+            'name' => $spec['name'] ?? null,
+            'label' => $spec['label'] ?? null,
+            'description' => $spec['description'] ?? null,
+            'records' => $records,
+            'workflows' => self::set($spec['workflows'] ?? null),
+            'includes' => self::set($spec['includes'] ?? null),
+        ];
+    }
+
+    /**
+     * Each section an item of its own, matched by its id so that a renamed one is the same; the
+     * order of the sections and of their items matters (it is the home page's).
+     *
+     * @return list<ItemState>
+     */
+    private static function navigation(Document $document): array
+    {
+        $states = [];
+        foreach (\is_array($document->spec['sections'] ?? null) ? $document->spec['sections'] : [] as $position => $section) {
+            if (!\is_array($section) || !\is_string($section['id'] ?? null)) {
+                continue;
+            }
+            $states[] = new ItemState('section', $section['id'], [
+                'name' => $section['name'] ?? null,
+                'label' => $section['label'] ?? null,
+                'position' => $position,
+                'items' => array_values(\is_array($section['items'] ?? null) ? $section['items'] : []),
+            ], $document);
+        }
+        $states[] = new ItemState('hidden', 'navigation', self::set($document->spec['hidden'] ?? null), $document);
+
+        return $states;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function set(mixed $values): array
+    {
+        $set = array_values(array_filter(\is_array($values) ? $values : [], is_string(...)));
+        sort($set);
+
+        return $set;
     }
 
     /**

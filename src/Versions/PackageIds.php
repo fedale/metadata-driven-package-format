@@ -16,14 +16,16 @@ use Fedale\PackageFormat\Package;
 final class PackageIds
 {
     /**
-     * @param array<string, string>                $objects object name => id
-     * @param array<string, array<string, string>> $fields  object name => field name => id
-     * @param array<string, string>                $forms   form name => id
+     * @param array<string, string>                $objects  object name => id
+     * @param array<string, array<string, string>> $fields   object name => field name => id
+     * @param array<string, string>                $forms    form name => id
+     * @param array<string, string>                $sections navigation section name => id
      */
     private function __construct(
         private readonly array $objects,
         private readonly array $fields,
         private readonly array $forms,
+        private readonly array $sections = [],
     ) {
     }
 
@@ -47,7 +49,16 @@ final class PackageIds
             }
         }
 
-        return new self($objects, $fields, $forms);
+        $sections = [];
+        foreach ($package->documentsOf(DocumentKind::Navigation) as $navigation) {
+            foreach (\is_array($navigation->spec['sections'] ?? null) ? $navigation->spec['sections'] : [] as $section) {
+                if (\is_array($section) && \is_string($section['name'] ?? null) && \is_string($section['id'] ?? null)) {
+                    $sections[$section['name']] = $section['id'];
+                }
+            }
+        }
+
+        return new self($objects, $fields, $forms, $sections);
     }
 
     /**
@@ -66,6 +77,8 @@ final class PackageIds
             }
         } elseif (\in_array($kind, ['form', 'section', 'description', 'service'], true) && isset($parts[1])) {
             $parts[1] = $this->forms[$parts[1]] ?? $parts[1];
+        } elseif ('navigation' === $kind && isset($parts[1])) {
+            $parts[1] = $this->sections[$parts[1]] ?? $parts[1];
         }
 
         return implode('|', $parts);

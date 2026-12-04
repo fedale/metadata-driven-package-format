@@ -20,6 +20,10 @@ enum DocumentKind: string
     case Seed = 'Seed';
     /** A workflow, installed as a draft: its objects, and the workflows it calls, as ids. */
     case Workflow = 'Workflow';
+    /** A role: its rights on the records of objects and on manual workflows, its child roles, as ids. */
+    case Role = 'Role';
+    /** The sections the package adds to a workspace's home page: one per package. */
+    case Navigation = 'Navigation';
 
     /**
      * The directory of the package its documents are written to; the manifest is at the root.
@@ -34,6 +38,8 @@ enum DocumentKind: string
             self::Translations => 'translations',
             self::Seed => 'seeds',
             self::Workflow => 'workflows',
+            self::Role => 'roles',
+            self::Navigation => 'navigation',
         };
     }
 }
