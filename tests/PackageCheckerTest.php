@@ -6,6 +6,7 @@ namespace Fedale\PackageFormat\Tests;
 
 use Fedale\PackageFormat\Document;
 use Fedale\PackageFormat\DocumentCodec;
+use Fedale\PackageFormat\DocumentKind;
 use Fedale\PackageFormat\FieldTypes\FieldTypeCatalog;
 use Fedale\PackageFormat\Package;
 use Fedale\PackageFormat\PackageChecker;
@@ -163,6 +164,31 @@ final class PackageCheckerTest extends TestCase
             return $spec;
         }, 'navigation/shop.yaml: spec.sections.1.name: Another section has the name "catalogue".'];
         yield 'a hidden object in a section' => [$navigation, static fn (array $spec): array => ['hidden' => ['acme.category']] + $spec, 'navigation/shop.yaml: spec.hidden.0: The object is in a section, at spec.sections.0.items.1.object: it can\'t be hidden as well.'];
+    }
+
+    /**
+     * Each role including every earlier one: no circle, and more paths between them than could
+     * ever be walked. Each role is visited once.
+     */
+    public function testManyRolesIncludingEachOtherAreCheckedInLinearTime(): void
+    {
+        $package = self::fixture();
+        $roles = [];
+        for ($i = 0; $i < 60; ++$i) {
+            $roles[] = new Document(DocumentKind::Role, 'acme.role.r'.$i, [
+                'name' => 'ROLE_R'.$i,
+                'label' => 'R'.$i,
+                'includes' => array_map(static fn (int $j): string => 'acme.role.r'.$j, range(0, $i - 1)),
+            ], \sprintf('roles/r%d.yaml', $i));
+        }
+        $roles[0] = new Document(DocumentKind::Role, 'acme.role.r0', ['name' => 'ROLE_R0', 'label' => 'R0', 'includes' => ['acme.role.r59']], 'roles/r0.yaml');
+
+        $started = hrtime(true);
+        $problems = array_map(strval(...), self::checker()->check(new Package($package->manifest, [...$package->documents, ...$roles], $package->directory)));
+
+        self::assertLessThan(5_000_000_000, hrtime(true) - $started, 'Seconds, not ages.');
+        $circles = array_values(array_filter($problems, static fn (string $problem): bool => str_contains($problem, 'in a circle')));
+        self::assertNotSame([], $circles, 'r0 includes r59, which includes r0.');
     }
 
     public function testAPackageHasOneNavigation(): void

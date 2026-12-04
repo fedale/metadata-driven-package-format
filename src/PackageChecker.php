@@ -523,8 +523,9 @@ final class PackageChecker
     }
 
     /**
-     * Roles including each other in a circle, which metadata-driven's roles can't do: reported
-     * once per circle, on the role it is found from.
+     * Roles including each other in a circle, which metadata-driven's roles can't do: one problem
+     * per circle found, on the role it closes at. A depth-first search with three colours, each
+     * role visited once, so that a package of many roles costs linear time, not one walk per path.
      *
      * @param list<Document> $documents
      *
@@ -539,30 +540,42 @@ final class PackageChecker
                 $paths[$document->id] = $document->path;
             }
         }
+        /** @var array<string, 1|2> $colours 1 on the current path, 2 done; absent, not visited */
+        $colours = [];
         $problems = [];
-        $reported = [];
         foreach (array_keys($roles) as $start) {
-            // Depth first along "includes", the own roles only: a required package's are checked there.
-            $stack = [[$start, [$start]]];
-            while ([] !== $stack) {
-                [$role, $trail] = array_pop($stack);
-                foreach ($roles[$role] ?? [] as $included) {
-                    if ($included === $start) {
-                        $circle = $trail;
-                        sort($circle);
-                        $key = implode(' ', $circle);
-                        if (!isset($reported[$key])) {
-                            $reported[$key] = true;
-                            $problems[] = new Problem($paths[$start] ?? '', 'spec.includes', new Text('role_cycle', 'The roles include each other in a circle: %roles%.', ['roles' => implode(' → ', [...$trail, $start])]));
-                        }
-                    } elseif (!\in_array($included, $trail, true) && $included !== $role) {
-                        $stack[] = [$included, [...$trail, $included]];
-                    }
-                }
+            if (!isset($colours[$start])) {
+                self::visitRole($start, $roles, $colours, [], $paths, $problems);
             }
         }
 
         return $problems;
+    }
+
+    /**
+     * @param array<string, list<string>> $roles
+     * @param array<string, 1|2>          $colours
+     * @param list<string>                $trail    the roles from the search's start to this one
+     * @param array<string, string>       $paths
+     * @param list<Problem>               $problems
+     */
+    private static function visitRole(string $role, array $roles, array &$colours, array $trail, array $paths, array &$problems): void
+    {
+        $colours[$role] = 1;
+        $trail[] = $role;
+        foreach ($roles[$role] ?? [] as $included) {
+            // The own roles only: a required package's were checked there.
+            if (!isset($roles[$included]) || $included === $role) {
+                continue;
+            }
+            if (1 === ($colours[$included] ?? null)) {
+                $circle = \array_slice($trail, (int) array_search($included, $trail, true));
+                $problems[] = new Problem($paths[$included] ?? '', 'spec.includes', new Text('role_cycle', 'The roles include each other in a circle: %roles%.', ['roles' => implode(' → ', [...$circle, $included])]));
+            } elseif (!isset($colours[$included])) {
+                self::visitRole($included, $roles, $colours, $trail, $paths, $problems);
+            }
+        }
+        $colours[$role] = 2;
     }
 
     /**
