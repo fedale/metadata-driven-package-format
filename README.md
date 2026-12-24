@@ -160,6 +160,12 @@ their object). The checker resolves those ids, in the package and the packages i
 rest of the definition is metadata-driven's to check. The platform's events are not allowed:
 they are the system admin's. metadata-driven installs a package's workflows as drafts.
 
+Since 2.12, the object a `notify` step links to is an id too, resolved by the checker:
+`link: { object: acme.product, id: '{{ $trigger.record.id }}' }`. Before, it could only be the
+object's name (`product`), which is still read, and not checked. Between two versions, the name of
+one of the package's objects and its id are the same link; `WorkflowLinks::toIds()` turns the names
+into ids. An application before 2.12 refuses a package with an id there: it takes it for a name.
+
 ```yaml
 format: metadata-driven/v2
 kind: Workflow

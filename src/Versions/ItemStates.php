@@ -8,6 +8,7 @@ use Fedale\PackageFormat\Document;
 use Fedale\PackageFormat\DocumentKind;
 use Fedale\PackageFormat\FieldTypes\FieldTypeCatalog;
 use Fedale\PackageFormat\Package;
+use Fedale\PackageFormat\WorkflowLinks;
 
 /**
  * A package's items, one by one, in a form that compares equal when they mean the same: the
@@ -32,6 +33,8 @@ final class ItemStates
      */
     public function of(Package $package): array
     {
+        // A notify's link by name (before 2.12) or by id: the same object, the same workflow.
+        $package = WorkflowLinks::toIds($package);
         $names = PackageIds::of($package);
         $states = [];
         foreach ($package->documents as $document) {

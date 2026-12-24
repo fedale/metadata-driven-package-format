@@ -126,6 +126,12 @@ final class PackageCheckerTest extends TestCase
 
             return $definition;
         }), 'workflows/restock.yaml: spec.definition.steps.0.branches.0.steps.0.workflow: No workflow of the package has the id "acme.workflow.nothing".'];
+        yield 'a link to no object' => [$restock, $definition(static function (array $definition): array {
+            $steps = self::map($definition['steps'] ?? null);
+            $steps[0] = ['key' => 'check', 'type' => 'if', 'branches' => [['steps' => [['key' => 'tell', 'type' => 'notify', 'to' => [['role' => 'ROLE_A']], 'title' => 'Empty', 'link' => ['object' => 'acme.order', 'id' => '1']]]]]];
+
+            return ['steps' => $steps] + $definition;
+        }), 'workflows/restock.yaml: spec.definition.steps.0.branches.0.steps.0.link.object: No object of the package has the id "acme.order".'];
         yield 'a workflow on a platform event' => [$restock, $definition(static fn (array $definition): array => ['trigger' => ['on' => 'member_added']] + $definition), 'workflows/restock.yaml: spec.definition.trigger.on: The data should match one item from enum'];
         yield 'two workflows with one name' => ['workflows/tag_name.yaml', static fn (array $spec): array => ['name' => 'Restock'] + $spec, 'workflows/tag_name.yaml: spec.name: Same as in workflows/restock.yaml.'];
 
