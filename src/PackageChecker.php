@@ -432,8 +432,8 @@ final class PackageChecker
 
     /**
      * A workflow's references: its trigger's object and its steps', objects of the package or of
-     * a package it requires; the workflow each run_workflow step calls, a workflow of either. Its
-     * fields are named by name, within their object: whether they exist, and the rest of the
+     * a package it requires, the one a notify step links to included when it is an id; the
+     * workflow each run_workflow step calls, a workflow of either. Its fields are named by name, within their object: whether they exist, and the rest of the
      * definition, is metadata-driven's to check, at install.
      *
      * @return list<Problem>
@@ -464,6 +464,11 @@ final class PackageChecker
             $here = $at.'.'.$i;
             if (\is_string($step['object'] ?? null) && !$index->hasObject($step['object'])) {
                 $problems[] = new Problem($path, $here.'.object', new Text('no_object', 'No object of the package has the id "%id%".', ['id' => $step['object']]));
+            }
+            // A name, as packages wrote it before 2.12, is the workspace's to resolve.
+            $linked = \is_array($step['link'] ?? null) ? $step['link']['object'] ?? null : null;
+            if (\is_string($linked) && WorkflowLinks::isId($linked) && !$index->hasObject($linked)) {
+                $problems[] = new Problem($path, $here.'.link.object', new Text('no_object', 'No object of the package has the id "%id%".', ['id' => $linked]));
             }
             if ('run_workflow' === ($step['type'] ?? null) && \is_string($step['workflow'] ?? null) && !$index->hasWorkflow($step['workflow'])) {
                 $problems[] = new Problem($path, $here.'.workflow', new Text('no_workflow', 'No workflow of the package has the id "%id%".', ['id' => $step['workflow']]));

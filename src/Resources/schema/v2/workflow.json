@@ -11,7 +11,7 @@
         "definition": {
             "type": "object",
             "required": ["trigger", "steps"],
-            "description": "The workflow definition metadata-driven accepts, with the object of its trigger and of its steps, and the workflow of each run_workflow step, given as an id; fields by name, within their object",
+            "description": "The workflow definition metadata-driven accepts, with the object of its trigger, of its steps and of a notify step's link, and the workflow of each run_workflow step, given as an id (a link's object may be a name, as before 2.12); fields by name, within their object",
             "properties": {
                 "trigger": {
                     "type": "object",

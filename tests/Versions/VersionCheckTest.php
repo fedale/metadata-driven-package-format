@@ -103,6 +103,20 @@ final class VersionCheckTest extends TestCase
     }
 
     /**
+     * A notify's link by its object's name, as before 2.12, or by its id: the same link, unless
+     * the name is of no object of the package.
+     */
+    public function testALinkByNameIsTheLinkById(): void
+    {
+        $linked = static fn (string $object): Package => self::withWorkflow(self::fixture(), static fn (array $spec): array => ['definition' => ['trigger' => ['on' => 'manual', 'object' => 'acme.product'], 'steps' => [['key' => 'tell', 'type' => 'notify', 'link' => ['object' => $object, 'id' => '1']]]]] + $spec);
+        $changed = ['workflows/restock.yaml: workflow acme.workflow.restock: a change of definition needs a new minor version, 1.0.1 is not one.'];
+
+        self::assertSame([], self::problems($linked('product'), $linked('acme.product'), '1.0.0', '1.0.1'));
+        self::assertSame($changed, self::problems($linked('product'), $linked('acme.tag'), '1.0.0', '1.0.1'));
+        self::assertSame($changed, self::problems($linked('order'), $linked('acme.product'), '1.0.0', '1.0.1'));
+    }
+
+    /**
      * A role: its label and description in a patch, its rights in a minor, its name in a major
      * (its members hold it by name); added in a minor, removed in a major. Its rights are sets.
      */
