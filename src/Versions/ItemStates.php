@@ -40,7 +40,7 @@ final class ItemStates
                 DocumentKind::View => [new ItemState('view', $document->id, self::view($document->spec), $document)],
                 DocumentKind::Form => [new ItemState('form', $document->id, ['name' => $document->spec['name'] ?? null, 'definition' => $document->spec['definition'] ?? null], $document)],
                 DocumentKind::Translations => self::translations($document, $names),
-                DocumentKind::Workflow => [new ItemState('workflow', $document->id, ['name' => $document->spec['name'] ?? null, 'description' => $document->spec['description'] ?? null, 'definition' => self::keySorted($document->spec['definition'] ?? null)], $document)],
+                DocumentKind::Workflow => [new ItemState('workflow', $document->id, ['name' => $document->spec['name'] ?? null, 'description' => $document->spec['description'] ?? null, 'definition' => ItemState::keySorted($document->spec['definition'] ?? null)], $document)],
                 DocumentKind::Role => [new ItemState('role', $document->id, self::role($document->spec), $document)],
                 DocumentKind::Navigation => self::navigation($document),
                 default => [],
@@ -82,7 +82,6 @@ final class ItemStates
                 $settings[(string) $key] = $value;
             }
             $settings = $this->fieldTypes->withoutDefaults($type, $settings);
-            ksort($settings);
             $condition = \is_array($field['condition'] ?? null) ? $field['condition'] : null;
             $states[] = new ItemState('field', $field['id'], [
                 'object' => $object->id,
@@ -93,7 +92,9 @@ final class ItemStates
                 'unique' => true === ($field['unique'] ?? false),
                 // Left out is none: a version written before 2.11 has the same field.
                 'restricted' => \is_string($field['restricted'] ?? null) ? $field['restricted'] : null,
-                'settings' => $settings,
+                // Its keys in one order, an option's too: what is compared part by part
+                // (VersionCheck) sees no change in how storage orders them.
+                'settings' => ItemState::keySorted($settings),
                 'condition' => null === $condition ? null : ['field' => $condition['field'] ?? null, 'values' => $condition['values'] ?? []],
             ], $object);
         }
@@ -205,23 +206,6 @@ final class ItemStates
         }
 
         return $states;
-    }
-
-    /**
-     * A map's keys sorted, at every depth; a list keeps its order. A workflow's definition read
-     * back from storage (PostgreSQL's jsonb orders keys its own way) is the same item.
-     */
-    private static function keySorted(mixed $value): mixed
-    {
-        if (!\is_array($value)) {
-            return $value;
-        }
-        $value = array_map(self::keySorted(...), $value);
-        if (!array_is_list($value)) {
-            ksort($value);
-        }
-
-        return $value;
     }
 
     /**

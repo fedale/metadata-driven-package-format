@@ -34,10 +34,27 @@ final readonly class ItemState
     }
 
     /**
-     * Strictly: ItemStates builds every value with its keys in one order, so "the same" is ===.
+     * The same value, whatever the order of its maps' keys: PostgreSQL's jsonb, where an installed
+     * version is kept, orders them its own way. A list's order counts.
      */
     public function equals(?self $other): bool
     {
-        return null !== $other && $this->value === $other->value;
+        return null !== $other && self::keySorted($this->value) === self::keySorted($other->value);
+    }
+
+    /**
+     * A map's keys sorted, at every depth; a list keeps its order.
+     */
+    public static function keySorted(mixed $value): mixed
+    {
+        if (!\is_array($value)) {
+            return $value;
+        }
+        $value = array_map(self::keySorted(...), $value);
+        if (!array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
     }
 }

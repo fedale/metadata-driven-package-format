@@ -10,6 +10,7 @@ use Fedale\PackageFormat\DocumentKind;
 use Fedale\PackageFormat\FieldTypes\FieldTypeCatalog;
 use Fedale\PackageFormat\Package;
 use Fedale\PackageFormat\PackageDirectory;
+use Fedale\PackageFormat\Versions\ItemState;
 use Fedale\PackageFormat\Versions\ItemStates;
 use Fedale\PackageFormat\Versions\VersionCheck;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -198,6 +199,60 @@ final class VersionCheckTest extends TestCase
     }
 
     /**
+     * PostgreSQL's jsonb, where metadata-driven keeps the version installed, orders a map's keys
+     * its own way: an option written {value, label} reads back {label, value}. The same settings,
+     * the same form.
+     */
+    public function testTheOrderOfAMapsKeysIsNoChange(): void
+    {
+        $settings = ['options' => [['value' => 'new', 'label' => 'New'], ['value' => 'used', 'label' => 'Used']]];
+        $withOptions = static fn (array $settings): Package => self::withProduct(self::fixture(), static fn (array $fields): array => [
+            ...$fields,
+            ['id' => 'acme.product.condition', 'name' => 'condition', 'type' => 'select', 'label' => 'Condition', 'settings' => $settings],
+        ]);
+        $base = $withOptions($settings);
+        $readBack = $withOptions(self::asStored($settings));
+
+        self::assertSame([], self::problems($base, $readBack, '1.0.0', '1.0.1'));
+        self::assertTrue(self::states($base)['field:acme.product.condition']->equals(self::states($readBack)['field:acme.product.condition']));
+
+        // The order of a list is part of it: the options are shown in it.
+        $moved = $withOptions(['options' => array_reverse($settings['options'])]);
+        self::assertSame(['objects/product.yaml: field acme.product.condition: a change of settings needs a new minor version, 1.0.1 is not one.'], self::problems($base, $moved, '1.0.0', '1.0.1'));
+
+        $form = self::fixture()->documentsOf(DocumentKind::Form)[0];
+        $stored = self::withDocument(self::fixture(), $form->path, static fn (array $spec): array => ['definition' => self::asStored(\is_array($spec['definition']) ? $spec['definition'] : [])] + $spec);
+        $key = 'form:'.$form->id;
+        self::assertTrue(self::states(self::fixture())[$key]->equals(self::states($stored)[$key]));
+        // Compared so, but kept as its author wrote it: an upgrade writes it out.
+        self::assertSame($form->spec['definition'], self::definition(self::states(self::fixture())[$key]));
+    }
+
+    private static function definition(ItemState $state): mixed
+    {
+        self::assertIsArray($state->value);
+
+        return $state->value['definition'] ?? null;
+    }
+
+    /**
+     * A value as jsonb gives it back: the shorter keys first, then in byte order.
+     *
+     * @param array<mixed> $value
+     *
+     * @return array<mixed>
+     */
+    private static function asStored(array $value): array
+    {
+        $value = array_map(static fn (mixed $item): mixed => \is_array($item) ? self::asStored($item) : $item, $value);
+        if (!array_is_list($value)) {
+            uksort($value, static fn (int|string $a, int|string $b): int => [\strlen((string) $a), (string) $a] <=> [\strlen((string) $b), (string) $b]);
+        }
+
+        return $value;
+    }
+
+    /**
      * @return list<string>
      */
     private static function problems(Package $base, Package $next, string $from, string $to): array
@@ -206,7 +261,7 @@ final class VersionCheckTest extends TestCase
     }
 
     /**
-     * @return array<string, \Fedale\PackageFormat\Versions\ItemState>
+     * @return array<string, ItemState>
      */
     private static function states(Package $package): array
     {
