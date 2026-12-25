@@ -8,7 +8,7 @@ use Fedale\PackageFormat\DocumentKind;
 use Fedale\PackageFormat\Package;
 
 /**
- * The ids of a package's objects, fields and forms by their names: a translation key names
+ * The ids of a package's objects, fields, forms, sections and dashboards by their names: a translation key names
  * them, and is compared by ids, so that a renamed field keeps its translations.
  *
  * @internal used by ItemStates
@@ -16,16 +16,18 @@ use Fedale\PackageFormat\Package;
 final class PackageIds
 {
     /**
-     * @param array<string, string>                $objects  object name => id
-     * @param array<string, array<string, string>> $fields   object name => field name => id
-     * @param array<string, string>                $forms    form name => id
-     * @param array<string, string>                $sections navigation section name => id
+     * @param array<string, string>                $objects    object name => id
+     * @param array<string, array<string, string>> $fields     object name => field name => id
+     * @param array<string, string>                $forms      form name => id
+     * @param array<string, string>                $sections   navigation section name => id
+     * @param array<string, string>                $dashboards dashboard name => id
      */
     private function __construct(
         private readonly array $objects,
         private readonly array $fields,
         private readonly array $forms,
         private readonly array $sections = [],
+        private readonly array $dashboards = [],
     ) {
     }
 
@@ -58,7 +60,14 @@ final class PackageIds
             }
         }
 
-        return new self($objects, $fields, $forms, $sections);
+        $dashboards = [];
+        foreach ($package->documentsOf(DocumentKind::Dashboard) as $dashboard) {
+            if (\is_string($dashboard->spec['name'] ?? null)) {
+                $dashboards[$dashboard->spec['name']] = $dashboard->id;
+            }
+        }
+
+        return new self($objects, $fields, $forms, $sections, $dashboards);
     }
 
     /**
@@ -79,6 +88,8 @@ final class PackageIds
             $parts[1] = $this->forms[$parts[1]] ?? $parts[1];
         } elseif ('navigation' === $kind && isset($parts[1])) {
             $parts[1] = $this->sections[$parts[1]] ?? $parts[1];
+        } elseif ('dashboard' === $kind && isset($parts[1])) {
+            $parts[1] = $this->dashboards[$parts[1]] ?? $parts[1];
         }
 
         return implode('|', $parts);

@@ -40,6 +40,9 @@ final class PackageIndex
     /** @var array<string, list<string>> role id => the ids of the roles it includes */
     private array $roles = [];
 
+    /** @var list<string> the dashboard ids */
+    private array $dashboards = [];
+
     /** @var array<string, string> view id => its kind (form, grid) */
     private array $views = [];
 
@@ -70,6 +73,9 @@ final class PackageIndex
 
             if (DocumentKind::Form === $document->kind) {
                 $this->forms[] = $document->id;
+            }
+            if (DocumentKind::Dashboard === $document->kind) {
+                $this->dashboards[] = $document->id;
             }
             if (DocumentKind::Workflow === $document->kind) {
                 $definition = \is_array($document->spec['definition'] ?? null) ? $document->spec['definition'] : [];
@@ -188,6 +194,14 @@ final class PackageIndex
     }
 
     /**
+     * Whether the id names a dashboard of the package or of a package it requires.
+     */
+    public function hasDashboard(string $id): bool
+    {
+        return \in_array($id, $this->dashboards, true) || array_any($this->required, static fn (self $index): bool => $index->hasDashboard($id));
+    }
+
+    /**
      * The kind of a view of the package or of a package it requires (form, grid); null for none.
      */
     public function viewKind(string $id): ?string
@@ -262,13 +276,13 @@ final class PackageIndex
     }
 
     /**
-     * The package's own ids, by kind: objects, fields, forms, workflows, roles.
+     * The package's own ids, by kind: objects, fields, forms, workflows, roles, dashboards.
      *
-     * @return array{objects: list<string>, fields: list<string>, forms: list<string>, workflows: list<string>, roles: list<string>}
+     * @return array{objects: list<string>, fields: list<string>, forms: list<string>, workflows: list<string>, roles: list<string>, dashboards: list<string>}
      */
     public function ownIds(): array
     {
-        return ['objects' => array_keys($this->objects), 'fields' => array_keys($this->fieldOwners), 'forms' => $this->forms, 'workflows' => array_keys($this->workflows), 'roles' => array_keys($this->roles)];
+        return ['objects' => array_keys($this->objects), 'fields' => array_keys($this->fieldOwners), 'forms' => $this->forms, 'workflows' => array_keys($this->workflows), 'roles' => array_keys($this->roles), 'dashboards' => $this->dashboards];
     }
 
     /**
@@ -299,7 +313,7 @@ final class PackageIndex
     }
 
     /**
-     * What must be unique in a package beyond ids: object, form, workflow and role names, a view's
+     * What must be unique in a package beyond ids: object, form, workflow, role and dashboard names, a view's
      * name per object and kind, one Translations document per language, one Seed per object, one
      * Navigation document.
      *
@@ -310,7 +324,7 @@ final class PackageIndex
         $spec = $document->spec;
 
         return match ($document->kind) {
-            DocumentKind::Object, DocumentKind::Form, DocumentKind::Workflow, DocumentKind::Role => \is_string($spec['name'] ?? null) ? [$document->kind->value.' '.$spec['name'], 'spec.name'] : null,
+            DocumentKind::Object, DocumentKind::Form, DocumentKind::Workflow, DocumentKind::Role, DocumentKind::Dashboard => \is_string($spec['name'] ?? null) ? [$document->kind->value.' '.$spec['name'], 'spec.name'] : null,
             DocumentKind::View => \is_string($spec['object'] ?? null) && \is_string($spec['kind'] ?? null) && \is_string($spec['name'] ?? null)
                 ? [\sprintf('View %s %s %s', $spec['object'], $spec['kind'], $spec['name']), 'spec.name']
                 : null,

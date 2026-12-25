@@ -170,6 +170,7 @@ final class PackageCheckerTest extends TestCase
         yield 'an item on no object' => [$navigation, $items([['object' => 'acme.order']]), 'navigation/shop.yaml: spec.sections.0.items.0.object: No object of the package has the id "acme.order".'];
         yield 'an item on no form' => [$navigation, $items([['form' => 'acme.order_entry']]), 'navigation/shop.yaml: spec.sections.0.items.0.form: No form of the package has the id "acme.order_entry".'];
         yield 'an item on a form view' => [$navigation, $items([['view' => 'acme.product.form.main']]), 'navigation/shop.yaml: spec.sections.0.items.0.view: "acme.product.form.main" is a form view: a section lists records, through a grid view.'];
+        yield 'an item on no dashboard' => [$navigation, $items([['dashboard' => 'acme.dashboard.sales']]), 'navigation/shop.yaml: spec.sections.0.items.0.dashboard: No dashboard of the package has the id "acme.dashboard.sales".'];
         yield 'an item twice' => [$navigation, $items([['object' => 'acme.category'], ['object' => 'acme.category']]), 'navigation/shop.yaml: spec.sections.0.items.1.object: Already in the navigation, at spec.sections.0.items.0.object.'];
         yield 'two sections with one name' => [$navigation, static function (array $spec): array {
             $sections = self::map($spec['sections'] ?? null);
@@ -179,6 +180,17 @@ final class PackageCheckerTest extends TestCase
             return $spec;
         }, 'navigation/shop.yaml: spec.sections.1.name: Another section has the name "catalogue".'];
         yield 'a hidden object in a section' => [$navigation, static fn (array $spec): array => ['hidden' => ['acme.category']] + $spec, 'navigation/shop.yaml: spec.hidden.0: The object is in a section, at spec.sections.0.items.1.object: it can\'t be hidden as well.'];
+
+        $overview = 'dashboards/overview.yaml';
+        $tiles = static fn (array $tile): \Closure => $definition(static fn (array $definition): array => ['tiles' => [$tile + ['type' => 'number', 'label' => 'Products', 'object' => 'acme.product']]] + $definition);
+        yield 'a dashboard at the address of the page creating one' => [$overview, static fn (array $spec): array => ['name' => 'new'] + $spec, 'dashboards/overview.yaml: spec.name: The data must not match schema'];
+        yield 'a dashboard without tiles' => [$overview, $definition(static fn (array $definition): array => ['tiles' => []] + $definition), 'dashboards/overview.yaml: spec.definition.tiles: Array should have at least 1 items, 0 found'];
+        yield 'a tile naming its object by name' => [$overview, $tiles(['object' => 'product']), 'dashboards/overview.yaml: spec.definition.tiles.0.object: The string should match pattern: ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'];
+        yield 'a tile on no object' => [$overview, $tiles(['object' => 'acme.order']), 'dashboards/overview.yaml: spec.definition.tiles.0.object: No object of the package has the id "acme.order".'];
+        yield 'a dashboard seen by no role' => [$overview, $definition(static fn (array $definition): array => ['roles' => ['acme.role.manager']] + $definition), 'dashboards/overview.yaml: spec.definition.roles.0: No role of the package has the id "acme.role.manager".'];
+        $filter = static fn (array $filter): \Closure => $definition(static fn (array $definition): array => ['filters' => [$filter + ['name' => 'category', 'type' => 'record', 'label' => 'Category', 'object' => 'acme.category', 'fields' => ['acme.product' => 'category']]]] + $definition);
+        yield 'a filter on the records of no object' => [$overview, $filter(['object' => 'acme.order']), 'dashboards/overview.yaml: spec.definition.filters.0.object: No object of the package has the id "acme.order".'];
+        yield 'a filter on a field of no object' => [$overview, $filter(['fields' => ['acme.order' => 'category']]), 'dashboards/overview.yaml: spec.definition.filters.0.fields.acme.order: No object of the package has the id "acme.order".'];
     }
 
     /**

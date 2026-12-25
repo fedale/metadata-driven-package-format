@@ -66,6 +66,7 @@ final class PackageChecker
                 DocumentKind::Workflow => self::checkWorkflow($document, $index),
                 DocumentKind::Role => self::checkRole($document, $index),
                 DocumentKind::Navigation => self::checkNavigation($document, $index),
+                DocumentKind::Dashboard => self::checkDashboard($document, $index),
                 default => [],
             }];
         }
@@ -161,6 +162,7 @@ final class PackageChecker
                     DocumentKind::Form => \in_array($document->id, $required->ownIds()['forms'], true),
                     DocumentKind::Workflow => \in_array($document->id, $required->ownIds()['workflows'], true),
                     DocumentKind::Role => \in_array($document->id, $required->ownIds()['roles'], true),
+                    DocumentKind::Dashboard => \in_array($document->id, $required->ownIds()['dashboards'], true),
                     default => false,
                 };
                 if ($taken) {
@@ -612,8 +614,8 @@ final class PackageChecker
     }
 
     /**
-     * The sections' items, each naming an object, a form or a grid view of the package or of a
-     * package it requires, once in the whole navigation; the sections' ids and names, once each;
+     * The sections' items, each naming an object, a form, a grid view or a dashboard of the package
+     * or of a package it requires, once in the whole navigation; the sections' ids and names, once each;
      * the hidden objects, the package's own, and in no section.
      *
      * @return list<Problem>
@@ -652,6 +654,7 @@ final class PackageChecker
                 $message = match ($kind) {
                     'object' => $index->hasObject($id) ? null : new Text('no_object', 'No object of the package has the id "%id%".', ['id' => $id]),
                     'form' => $index->hasForm($id) ? null : new Text('no_form', 'No form of the package has the id "%id%".', ['id' => $id]),
+                    'dashboard' => $index->hasDashboard($id) ? null : new Text('no_dashboard', 'No dashboard of the package has the id "%id%".', ['id' => $id]),
                     'view' => match ($index->viewKind($id)) {
                         null => new Text('no_view', 'No view of the package has the id "%id%".', ['id' => $id]),
                         'grid' => null,
@@ -679,6 +682,49 @@ final class PackageChecker
                     : new Text('no_object', 'No object of the package has the id "%id%".', ['id' => $object]));
             } elseif (isset($targets['object '.$object])) {
                 $problems[] = new Problem($navigation->path, $at, new Text('hidden_in_section', 'The object is in a section, at %at%: it can\'t be hidden as well.', ['at' => $targets['object '.$object]]));
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * A dashboard's references: the roles that see it, the object of each filter and those its
+     * fields are of, the object of each tile, all of the package or of a package it requires.
+     * Its fields are named by name, within their object: whether they exist, and the rest of the
+     * definition, is metadata-driven's to check, at install.
+     *
+     * @return list<Problem>
+     */
+    private static function checkDashboard(Document $dashboard, PackageIndex $index): array
+    {
+        /** @var array<string, mixed> $definition the schema guarantees a map */
+        $definition = $dashboard->spec['definition'];
+        $problems = [];
+        foreach (\is_array($definition['roles'] ?? null) ? $definition['roles'] : [] as $i => $role) {
+            if (\is_string($role) && !$index->hasRole($role)) {
+                $problems[] = new Problem($dashboard->path, 'spec.definition.roles.'.$i, new Text('no_role', 'No role of the package has the id "%id%".', ['id' => $role]));
+            }
+        }
+        $objects = [];
+        foreach (['filters', 'tiles'] as $list) {
+            foreach (\is_array($definition[$list] ?? null) ? $definition[$list] : [] as $i => $entry) {
+                if (!\is_array($entry)) {
+                    continue;
+                }
+                $at = \sprintf('spec.definition.%s.%s', $list, $i);
+                if (\is_string($entry['object'] ?? null)) {
+                    $objects[$at.'.object'] = $entry['object'];
+                }
+                // A filter says on which field of each object it is: the objects are the keys.
+                foreach ('filters' === $list && \is_array($entry['fields'] ?? null) ? array_keys($entry['fields']) : [] as $object) {
+                    $objects[$at.'.fields.'.$object] = (string) $object;
+                }
+            }
+        }
+        foreach ($objects as $at => $object) {
+            if (!$index->hasObject($object)) {
+                $problems[] = new Problem($dashboard->path, $at, new Text('no_object', 'No object of the package has the id "%id%".', ['id' => $object]));
             }
         }
 

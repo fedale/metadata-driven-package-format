@@ -4,8 +4,8 @@ The package format of [metadata-driven](../metadata-driven): what a package look
 tools to read, check, pack and list one. metadata-driven installs and upgrades packages with it;
 the package catalog checks them with it on publish.
 
-It is data only: a package holds objects, forms, views, translations, seeds and workflows, never
-code.
+It is data only: a package holds objects, forms, views, translations, seeds, workflows, roles,
+dashboards and a navigation, never code.
 
 Until 1.2 this library was `fedale/metadata-driven-template-format`, namespace
 `Fedale\TemplateFormat`, and packages were called templates. 2.0 is the same library under its new
@@ -24,7 +24,7 @@ name: see [Format v2](#format-v2).
 | `SeedRecords` | The records of a seed, inline or from a CSV file |
 | `FieldTypes\FieldTypeCatalog` | The field types of format v1 and their settings, so settings are checked without metadata-driven |
 | `Constraint` | A version constraint of `spec.requires`: `^1.2`, `~1.2` or an exact `1.2.3` |
-| `Versions\ItemStates`, `Versions\VersionCheck` | A package's items (each object, field, view, form, workflow, role, navigation section, translation) in a form that compares equal when they mean the same, and whether a version's number fits what it changed against an earlier version: a patch changes labels, layouts, forms, translations, a workflow's description, a role's label and description, and the navigation; a minor adds and changes settings, a field's restriction, a workflow's definition and a role's rights; removals, renames (a workflow's and a role's too: they are called and held by their name) and migration steps need a major |
+| `Versions\ItemStates`, `Versions\VersionCheck` | A package's items (each object, field, view, form, workflow, role, dashboard, navigation section, translation) in a form that compares equal when they mean the same, and whether a version's number fits what it changed against an earlier version: a patch changes labels, layouts, forms, dashboards, translations, a workflow's description, a role's label and description, and the navigation; a minor adds and changes settings, a field's restriction, a workflow's definition and a role's rights; removals, renames (a workflow's and a role's too: they are called and held by their name) and migration steps need a major |
 
 The schemas live in `src/Resources/schema/v2/`, the field types in
 `src/Resources/field-types.v1.json`. Since 2.8 a field may be a `formula`: its `expression` (a text in
@@ -240,7 +240,7 @@ the package.
 Since 2.10, a package may carry one navigation (`navigation/<name>.yaml`, kind `Navigation`): the
 sections it adds to a workspace's home page, in order, each with an id, a name (its translations
 go under `navigation.<name>`), a label and its items: an object (its records), a form (to fill
-in) or a grid view, as ids, of the package or of the packages it requires. `hidden` lists objects
+in), a grid view or (since 2.13) a dashboard, as ids, of the package or of the packages it requires. `hidden` lists objects
 of the package nobody opens on their own (a junction, a lookup list), left out of the home page.
 The checker resolves the ids and refuses an item twice, a form view, and a hidden object that is
 in a section.
@@ -261,7 +261,37 @@ spec:
   hidden: [acme.tag]
 ```
 
-Both are additive: the format stays `metadata-driven/v2`, and an application that doesn't know
+### Dashboards
+
+Since 2.13, a package may carry dashboards (`dashboards/<name>.yaml`, kind `Dashboard`): its name
+(its address in a workspace, `/d/<name>`; its translations go under `dashboard.<name>`) and its
+definition as metadata-driven takes it, with the object of each tile and of each filter, the
+objects a filter's `fields` are of, and the `roles` that see it given as ids, of the package or of
+the packages it requires. Fields are named by name, within their object. The checker resolves the
+ids; the rest of the definition is metadata-driven's to check, at install. A section of the
+navigation lists one as `{ dashboard: acme.dashboard.overview }`. Quote a date in a filter's
+value (`'2026-01-31'`): YAML reads it as a number otherwise.
+
+```yaml
+format: metadata-driven/v2
+kind: Dashboard
+id: acme.dashboard.overview
+spec:
+  name: overview
+  definition:
+    label: The shop at a glance
+    roles: [acme.role.viewer]
+    filters:
+      - { name: category, type: record, label: Category, object: acme.category, fields: { acme.product: category } }
+    tiles:
+      - { type: number, label: Products, object: acme.product }
+      - { type: table, label: By category, object: acme.product, group_by: category.title, values: [count, sum.seats] }
+```
+
+Between two versions a dashboard is as a form: changed in a patch, added in a minor, removed in a
+major.
+
+All three are additive: the format stays `metadata-driven/v2`, and an application that doesn't know
 the kinds refuses the package.
 
 What only metadata-driven can tell (a form that does not fit its objects, a value that does not
