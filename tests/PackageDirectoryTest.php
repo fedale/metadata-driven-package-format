@@ -36,6 +36,7 @@ final class PackageDirectoryTest extends TestCase
         self::assertSame('acme/shop', $package->name());
         self::assertSame('1.0.0', $package->version());
         self::assertSame([
+            'dashboards/overview.yaml',
             'forms/catalogue.yaml',
             'navigation/shop.yaml',
             'objects/category.yaml',

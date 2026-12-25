@@ -1,7 +1,7 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "urn:metadata-driven:schema:v2:navigation",
-    "title": "The spec of a Navigation document: the sections the package adds to a workspace's home page, their objects, forms and grid views as ids",
+    "title": "The spec of a Navigation document: the sections the package adds to a workspace's home page, their objects, forms, grid views and dashboards as ids",
     "description": "One per package. Each item is shown only to the users who may open it",
     "type": "object",
     "additionalProperties": false,
@@ -26,11 +26,12 @@
                             "additionalProperties": false,
                             "minProperties": 1,
                             "maxProperties": 1,
-                            "description": "One of: an object (its records), a form (to fill in), a grid view of an object",
+                            "description": "One of: an object (its records), a form (to fill in), a grid view of an object, a dashboard",
                             "properties": {
                                 "object": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
                                 "form": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
-                                "view": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" }
+                                "view": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+                                "dashboard": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" }
                             }
                         }
                     }

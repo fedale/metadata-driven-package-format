@@ -99,6 +99,25 @@ final class RequiresTest extends TestCase
         self::assertContains('roles/people.yaml: id: Already the id of an item of acme/places, which this package requires.', self::problems($taken, [$places]));
     }
 
+    public function testADashboardReferencesTheRequiredPackage(): void
+    {
+        $dashboard = static fn (string $id, string $name): Document => new Document(DocumentKind::Dashboard, $id, [
+            'name' => $name,
+            'definition' => ['label' => 'Regions', 'tiles' => [['type' => 'number', 'label' => 'Regions', 'object' => 'acme.region']]],
+        ], 'dashboards/'.$name.'.yaml');
+        $places = self::with(self::places(), $dashboard('acme.dashboard.places', 'places'));
+        $people = self::with(self::people(), $dashboard('acme.dashboard.people', 'people'));
+        $people = self::with($people, new Document(DocumentKind::Navigation, 'acme.navigation', [
+            'sections' => [['id' => 'acme.navigation.registry', 'name' => 'registry', 'label' => 'Registry', 'items' => [['dashboard' => 'acme.dashboard.people'], ['dashboard' => 'acme.dashboard.places']]]],
+        ], 'navigation/people.yaml'));
+
+        self::assertSame([], self::problems($people, [$places]));
+        self::assertContains(
+            'dashboards/more.yaml: id: Already the id of an item of acme/places, which this package requires.',
+            self::problems(self::with($people, $dashboard('acme.dashboard.places', 'more')), [$places]),
+        );
+    }
+
     public function testItOnlyReferencesTheRequiredObjects(): void
     {
         $people = self::with(self::with(self::people(), new Document(DocumentKind::View, 'acme.view.region.grid.main', [

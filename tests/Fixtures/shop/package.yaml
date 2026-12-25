@@ -17,3 +17,4 @@ spec:
     - workflows/*.yaml
     - roles/*.yaml
     - navigation/*.yaml
+    - dashboards/*.yaml

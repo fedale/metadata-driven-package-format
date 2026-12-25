@@ -24,6 +24,8 @@ enum DocumentKind: string
     case Role = 'Role';
     /** The sections the package adds to a workspace's home page: one per package. */
     case Navigation = 'Navigation';
+    /** A dashboard: a page of tiles, its objects and the roles that see it as ids. */
+    case Dashboard = 'Dashboard';
 
     /**
      * The directory of the package its documents are written to; the manifest is at the root.
@@ -40,6 +42,7 @@ enum DocumentKind: string
             self::Workflow => 'workflows',
             self::Role => 'roles',
             self::Navigation => 'navigation',
+            self::Dashboard => 'dashboards',
         };
     }
 }

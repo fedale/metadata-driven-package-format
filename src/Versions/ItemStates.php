@@ -16,7 +16,7 @@ use Fedale\PackageFormat\WorkflowLinks;
  * upgrade compares them item by item.
  *
  * The items: an object's own properties ("object:<id>"), each field ("field:<id>"), each view,
- * each form, each workflow, each role, each navigation section ("section:<id>", its position
+ * each form, each workflow, each role, each dashboard, each navigation section ("section:<id>", its position
  * included), the objects the navigation hides ("hidden:navigation"), and each translation ("translation:<locale>:<key>", its key naming objects, fields
  * and forms by id, so that a rename does not make it another item). Defaults are filled in and
  * lists that are sets are sorted: a package that leaves a default out equals one that writes it.
@@ -46,6 +46,7 @@ final class ItemStates
                 DocumentKind::Workflow => [new ItemState('workflow', $document->id, ['name' => $document->spec['name'] ?? null, 'description' => $document->spec['description'] ?? null, 'definition' => ItemState::keySorted($document->spec['definition'] ?? null)], $document)],
                 DocumentKind::Role => [new ItemState('role', $document->id, self::role($document->spec), $document)],
                 DocumentKind::Navigation => self::navigation($document),
+                DocumentKind::Dashboard => [new ItemState('dashboard', $document->id, ['name' => $document->spec['name'] ?? null, 'definition' => ItemState::keySorted($document->spec['definition'] ?? null)], $document)],
                 default => [],
             } as $state) {
                 $states[$state->key()] = $state;

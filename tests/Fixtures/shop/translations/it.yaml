@@ -9,3 +9,5 @@ spec:
     field.product.name: Nome
     text.identity: Identità
     navigation.catalogue: Catalogo
+    dashboard.overview.label: Il negozio in breve
+    dashboard.overview.tile.products: Prodotti

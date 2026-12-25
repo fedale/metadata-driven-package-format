@@ -1,0 +1,13 @@
+format: metadata-driven/v2
+kind: Dashboard
+id: acme.dashboard.overview
+spec:
+  name: overview
+  definition:
+    label: The shop at a glance
+    roles: [acme.role.viewer]
+    filters:
+      - { name: category, type: record, label: Category, object: acme.category, fields: { acme.product: category } }
+    tiles:
+      - { type: number, label: Products, object: acme.product }
+      - { type: table, label: By category, object: acme.product, group_by: category.title, values: [count, sum.seats] }

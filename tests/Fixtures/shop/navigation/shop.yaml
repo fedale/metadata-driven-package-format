@@ -10,4 +10,5 @@ spec:
         - { view: acme.product.grid.main }
         - { object: acme.category }
         - { form: acme.catalogue }
+        - { dashboard: acme.dashboard.overview }
   hidden: [acme.tag]

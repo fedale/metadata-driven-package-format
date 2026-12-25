@@ -140,6 +140,25 @@ final class VersionCheckTest extends TestCase
     }
 
     /**
+     * As a form: what it shows changes in a patch, one more needs a minor, one less a major.
+     */
+    public function testADashboardChangesAsAForm(): void
+    {
+        $base = self::fixture();
+        $path = 'dashboards/overview.yaml';
+        $changed = self::withDocument($base, $path, static fn (array $spec): array => ['name' => 'glance', 'definition' => ['label' => 'Glance'] + (\is_array($spec['definition']) ? $spec['definition'] : [])] + $spec);
+        self::assertSame([], self::problems($base, $changed, '1.0.0', '1.0.1'));
+
+        $without = new Package($base->manifest, array_values(array_filter($base->documents, static fn (Document $document): bool => DocumentKind::Dashboard !== $document->kind)));
+        self::assertContains($path.': dashboard acme.dashboard.overview: a removal needs a new major version, 1.1.0 is not one.', self::problems($base, $without, '1.0.0', '1.1.0'));
+        self::assertContains($path.': dashboard acme.dashboard.overview: an addition needs a new minor version, 1.0.1 is not one.', self::problems($without, $base, '1.0.0', '1.0.1'));
+
+        self::assertArrayHasKey('translation:it:dashboard|acme.dashboard.overview|tile|products', self::states($base), 'A dashboard\'s translations name it by id: renamed, they follow.');
+        $reordered = self::withDocument($base, $path, static fn (array $spec): array => ['definition' => array_reverse(\is_array($spec['definition']) ? $spec['definition'] : [], true)] + $spec);
+        self::assertTrue(self::states($base)['dashboard:acme.dashboard.overview']->equals(self::states($reordered)['dashboard:acme.dashboard.overview']));
+    }
+
+    /**
      * The navigation is only shown: its sections come, go and change in a patch.
      */
     public function testTheNavigationChangesInAPatch(): void
